@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Tactical Map - Scale Grid System</title>
+    <title>Tactical Map - UTM Projection System</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/mgrs/1.0.0/mgrs.js"></script>
@@ -124,7 +124,7 @@
                         <button class="btn-map" id="btn_map_off" onclick="changeMapLayer('off')">オフ</button>
                     </div>
                     
-                    <label style="font-size:0.85em; font-weight:bold; color:#00d2d3; margin-top:12px; display:block;">■ 自作画像レイヤー (クラッシュ防止分離版)</label>
+                    <label style="font-size:0.85em; font-weight:bold; color:#00d2d3; margin-top:12px; display:block;">■ 自作画像レイヤー (UTMプロジェクション版)</label>
                     <button class="btn-map" id="btn_map_kamifurano1" onclick="toggleCustomLayer(0)">上富良野 (その1:北側) ON/OFF</button>
                     <button class="btn-map" id="btn_map_kamifurano2" onclick="toggleCustomLayer(1)">上富良野 (その2:南側) ON/OFF</button>
                 </div>
@@ -135,7 +135,7 @@
 </div>
 
 <div class="info-panel" id="info">
-    <div id="info_version">Version: V2.5</div>
+    <div id="info_version">Version: V2.7</div>
     <div id="info_grid_scale" style="color: #ff9f43;">Grid: --</div>
     <div id="info_zone">Area: --</div>
 </div>
@@ -148,7 +148,7 @@
     const canvas = document.getElementById('gridCanvas');
     const ctx = canvas.getContext('2d');
 
-    const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([43.41666, 142.46], 12);
+    const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([43.435, 142.455], 13);
 
     function toggleMenu(e) { if(e) e.stopPropagation(); sidePanel.classList.toggle('open'); }
     function closeMenu() { sidePanel.classList.remove('open'); }
@@ -187,19 +187,62 @@
         });
     }
 
-    // --- 【TFW正確配置データ】個別管理化 ---
+    // --- 【超精密】UTM (Zone 54) から 緯度経度(WGS84) への高速コンバータ ---
+    function utmToLatLng(easting, northing, zone = 54) {
+        const sa = 6378137.0;
+        const sb = 6356752.314245;
+        const e2 = Math.sqrt((sa*sa) - (sb*sb)) / sb;
+        const e = Math.sqrt((sa*sa) - (sb*sb)) / sa;
+        const e4 = e * e;
+        const cVal = (sa * sa) / sb;
+
+        const x = easting - 500000.0;
+        const y = northing;
+
+        const sLong0 = ((zone * 6) - 183) * Math.PI / 180.0;
+        const M = y / 0.9996;
+        const mu = M / (sa * (1.0 - (e4 / 4.0) - (3.0 * e4 * e4 / 64.0) - (5.0 * e4 * e4 * e4 / 256.0)));
+
+        const phi1 = mu + ((3.0 * e2 / 2.0) - (27.0 * e2 * e2 * e2 / 32.0)) * Math.sin(2.0 * mu)
+                     + ((21.0 * e2 * e2 / 16.0) - (55.0 * e2 * e2 * e2 * e2 / 32.0)) * Math.sin(4.0 * mu);
+
+        const C1 = e2 * Math.cos(phi1) * Math.cos(phi1);
+        const T1 = Math.tan(phi1) * Math.tan(phi1);
+        const N1 = cVal / Math.sqrt(1.0 + e2 * Math.cos(phi1) * Math.cos(phi1));
+        const R1 = sa * (1.0 - e4) / Math.pow(1.0 - e4 * Math.sin(phi1) * Math.sin(phi1), 1.5);
+        const D = x / (N1 * 0.9996);
+
+        let lat = phi1 - (N1 * Math.tan(phi1) / R1) * ((D * D / 2.0) - (5.0 + 3.0 * T1 + 10.0 * C1 - 4.0 * C1 * C1 - 9.0 * e2) * Math.pow(D, 4.0) / 24.0);
+        let lng = sLong0 + (D - (1.0 + 2.0 * T1 + C1) * Math.pow(D, 3.0) / 6.0 + (5.0 - 2.0 * C1 + 28.0 * T1 - 3.0 * C1 * C1 + 8.0 * e2 + 24.0 * T1 * T1) * Math.pow(D, 5.0) / 120.0) / Math.cos(phi1);
+
+        return [lat * 180.0 / Math.PI, lng * 180.0 / Math.PI];
+    }
+
+    // --- UTM原点・ピクセルサイズ定義に基づき境界線を動的計算 ---
+    // TFWのメートル原点位置情報からWGS84の正確な矩形範囲（Bounds）を算出
+    const pX = 0.5; // 1ピクセルあたり0.5メートル
+    const pY = 0.5;
+
+    // その1 (北側) のUTM端点
+    const utm1_SW = utmToLatLng(533000, 4807400); // 左下
+    const utm1_NE = utmToLatLng(533000 + (17710 * pX), 4807400 + (12753 * pY)); // 右上
+
+    // その2 (南側) のUTM端点
+    const utm2_SW = utmToLatLng(533000, 4807400 - (12753 * pY)); // 左下
+    const utm2_NE = utmToLatLng(533000 + (17710 * pX), 4807400); // 右上
+
     const customLayersConfig = [
         {
             id: 'btn_map_kamifurano1',
             image: 'kamifurano1.jpg',
-            bounds: [[43.416666, 142.408333], [43.500000, 142.500000]],
+            bounds: [utm1_SW, utm1_NE],
             overlay: null,
             isOn: false
         },
         {
             id: 'btn_map_kamifurano2',
             image: 'kamifurano2.jpg',
-            bounds: [[43.333333, 142.408333], [43.416666, 142.500000]],
+            bounds: [utm2_SW, utm2_NE],
             overlay: null,
             isOn: false
         }
@@ -231,23 +274,19 @@
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         
         const zoom = map.getZoom();
-        let targetMeter = 1000; // デフォルト 1km格子
+        let targetMeter = 1000;
 
-        // ズームレベルに応じて表示幅の基準を変更
         if (zoom >= 15) {
-            targetMeter = 100;   // 拡大時は100m格子
+            targetMeter = 100;
         } else if (zoom >= 13) {
-            targetMeter = 500;   // 中距離は500m格子
+            targetMeter = 500;
         } else {
-            targetMeter = 1000;  // 縮小時は1km格子
+            targetMeter = 1000;
         }
 
-        // 右上パネルに現在のマス目スケールを表示
         const scaleText = targetMeter >= 1000 ? `${targetMeter/1000}km` : `${targetMeter}m`;
         document.getElementById('info_grid_scale').innerText = `Grid: ${scaleText}`;
 
-        // 地図上の緯度・経度の1度あたりの概算距離(上富良野付近：緯度43.4°基準)
-        // 経度1度 ≒ 81000m , 緯度1度 ≒ 111000m
         const latPerMeter = 1 / 111000;
         const lngPerMeter = 1 / 81000;
 
@@ -255,18 +294,15 @@
         const southWest = screenBounds.getSouthWest();
         const northEast = screenBounds.getNorthEast();
 
-        // グリッドの間隔（緯度・経度単位）
         const latStep = targetMeter * latPerMeter;
         const lngStep = targetMeter * lngPerMeter;
 
-        // 描画開始基準点（端数を丸める）
         const startLat = Math.floor(southWest.lat / latStep) * latStep;
         const startLng = Math.floor(southWest.lng / lngStep) * lngStep;
 
-        ctx.strokeStyle = 'rgba(0, 210, 211, 0.28)'; // シアン
+        ctx.strokeStyle = 'rgba(0, 210, 211, 0.28)';
         ctx.lineWidth = 1.0;
 
-        // 経度線（縦線）の描写
         for (let lng = startLng; lng <= northEast.lng; lng += lngStep) {
             const point = map.latLngToContainerPoint([southWest.lat, lng]);
             ctx.beginPath();
@@ -275,7 +311,6 @@
             ctx.stroke();
         }
 
-        // 緯度線（横線）の描写
         for (let lat = startLat; lat <= northEast.lat; lat += latStep) {
             const point = map.latLngToContainerPoint([lat, southWest.lng]);
             ctx.beginPath();
@@ -285,7 +320,6 @@
         }
     }
 
-    // 地図の移動・拡縮イベントにグリッド描画を同期
     map.on('move', drawDynamicGrid);
     map.on('zoomend', drawDynamicGrid);
 
