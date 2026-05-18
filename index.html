@@ -3,122 +3,197 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MGRS 地図グリッドシステム</title>
+  <title>MGRS グリッドデータ・シミュレーター</title>
   
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/usng.js/0.1.0/usng.js"></script>
+
   <style>
+    :root {
+      /* 1メートルあたりのピクセル数（手書きの1km枠を画面に適度なサイズで収めるため、1m = 0.6px に設定） */
+      --px-per-meter: 0.6; 
+    }
+
     body, html {
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100%;
+      background-color: #1e1e24; /* 暗めの背景でグリッドを見やすく */
+      color: #ffffff;
+      font-family: 'Courier New', Courier, monospace;
       overflow: hidden;
+      display: flex;
+      flex-direction: column;
     }
-    /* 地図の表示サイズ（画面全体） */
-    #map {
-      width: 100%;
-      height: 100%;
+
+    /* 上部の情報表示パネル */
+    #info-panel {
+      background: rgba(30, 30, 30, 0.85);
+      padding: 15px 20px;
+      border-bottom: 2px solid #333;
+      z-index: 10;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.5);
     }
-    /* 現在のMGRS座標を表示するインジケーター */
-    #coordinate-info {
-      position: absolute;
-      bottom: 20px;
-      left: 20px;
-      background: rgba(255, 255, 255, 0.9);
-      padding: 10px 15px;
-      border-radius: 5px;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.3);
-      z-index: 1000;
-      font-family: monospace;
+
+    h1 {
+      margin: 0 0 10px 0;
+      font-size: 18px;
+      letter-spacing: 1px;
+      color: #4caf50;
+    }
+
+    .data-row {
+      display: flex;
+      gap: 30px;
       font-size: 14px;
+    }
+
+    .data-val {
+      color: #00e5ff;
       font-weight: bold;
     }
+
+    /* グリッドを描画するキャンバスエリア */
+    #canvas-container {
+      flex: 1;
+      position: relative;
+      cursor: crosshair;
+    }
+
+    /* 1km四方の動的グリッド枠 */
+    .mgrs-1km-square {
+      position: absolute;
+      /* 1000m × 縮尺 */
+      width: calc(1000 * var(--px-per-meter) * 1px);
+      height: calc(1000 * var(--px-per-meter) * 1px);
+      border: 3px solid #00e5ff;
+      box-sizing: border-box;
+      
+      /* 背景に100m（細線）と500m（太線）の目盛りをCSSグラデーションで表現 */
+      background-image: 
+        linear-gradient(to right, rgba(0, 229, 255, 0.4) 2px, transparent 2px),
+        linear-gradient(to bottom, rgba(0, 229, 255, 0.4) 2px, transparent 2px),
+        linear-gradient(to right, rgba(255, 255, 255, 0.1) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.1) 1px, transparent 1px);
+      
+      background-size: 
+        calc(500 * var(--px-per-meter) * 1px) calc(500 * var(--px-per-meter) * 1px),
+        calc(500 * var(--px-per-meter) * 1px) calc(500 * var(--px-per-meter) * 1px),
+        calc(100 * var(--px-per-meter) * 1px) calc(100 * var(--px-per-meter) * 1px),
+        calc(100 * var(--px-per-meter) * 1px) calc(100 * var(--px-per-meter) * 1px);
+      
+      background-position: -1px -1px;
+    }
+
+    /* マウス位置を追従する十字カーソル線 */
+    #reticle-x, #reticle-y {
+      position: absolute;
+      background-color: rgba(255, 235, 59, 0.6);
+      pointer-events: none;
+    }
+    #reticle-x { width: 100%; height: 1px; left: 0; }
+    #reticle-y { width: 1px; height: 100%; top: 0; }
+
   </style>
 </head>
 <body>
 
-  <div id="map"></div>
-  <div id="coordinate-info">MGRS: 計算中...</div>
+  <div id="info-panel">
+    <h1>MGRS GRID DATA STREAM</h1>
+    <div class="data-row">
+      <div>GZD (ゾーン): <span id="val-gzd" class="data-val">-</span></div>
+      <div>100km ID: <span id="val-id" class="data-val">-</span></div>
+      <div>Easting (東西座標): <span id="val-east" class="data-val">-</span></div>
+      <div>Northing (南北座標): <span id="val-north" class="data-val">-</span></div>
+    </div>
+    <div class="data-row" style="margin-top: 5px;">
+      <div>フルMGRSコード: <span id="val-full" class="data-val" style="color: #ffeb3b;">-</span></div>
+    </div>
+  </div>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/usng.js/0.1.0/usng.js"></script>
+  <div id="canvas-container">
+    <div class="mgrs-1km-square" id="grid-square"></div>
+    
+    <div id="reticle-x"></div>
+    <div id="reticle-y"></div>
+  </div>
 
   <script>
-    // 1. 地図の初期化（初期位置は東京周辺、ズームレベル14：1kmがしっかり見える粒度）
-    const map = L.map('map').setView([35.6812, 139.7671], 14);
-
-    // 2. 背景の地図タイル（OpenStreetMap）を追加
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '© OpenStreetMap contributors'
-    }).addTo(map);
-
-    // MGRS計算用のコンバーター初期化
     const usngConverter = new usng.Converter();
-    let gridLayer = L.layerGroup().addTo(map);
+    
+    // 東京駅周辺の緯度経度を基準原点（センター）としてシミュレート
+    const BASE_LAT = 35.6812;
+    const BASE_LNG = 139.7671;
+    
+    // 1メートルあたりの緯度・経度の変化量（簡易計算用）
+    const METERS_PER_LAT = 111320;
+    const METERS_PER_LNG = 111320 * Math.cos(BASE_LAT * Math.PI / 180);
 
-    // 3. マウス位置のMGRS座標をリアルタイム表示する機能
-    map.on('mousemove', function(e) {
-      try {
-        // 緯度経度からMGRS（精度5＝1m単位、15文字表記）に変換
-        // 例: 54SUE8364580252
-        const mgrsStr = usngConverter.LLtoUSNG(e.latlng.lat, e.latlng.lng, 5);
-        
-        // 読みやすく整形（ゾーン / 100km識別 / 東西・南北座標）
-        const formattedMGRS = mgrsStr.replace(/^(\d+[A-Z])([A-Z]{2})(\d{5})(\d{5})$/, '$1 $2 $3 $4');
-        document.getElementById('coordinate-info').innerHTML = `MGRS: ${formattedMGRS}`;
-      } catch (err) {
-        document.getElementById('coordinate-info').innerHTML = `MGRS: エリア外`;
-      }
-    });
+    const container = document.getElementById('canvas-container');
+    const gridSquare = document.getElementById('grid-square');
+    const reticleX = document.getElementById('reticle-x');
+    const reticleY = document.getElementById('reticle-y');
 
-    // 4. 【本題】MGRSのグリッド（1km枠や100m枠）を描画するロジック
-    // ※今回は簡易的に現在の表示範囲に合わせて、手書きイメージのように一定間隔でグリッド線を引く関数を定義
-    function drawMGRSGrid() {
-      gridLayer.clearLayers();
-      
-      const bounds = map.getBounds();
-      const zoom = map.getZoom();
-      
-      // ズームレベルに応じて引く線のメートル間隔を変える（100m 〜 1km 〜 10km）
-      let intervalMetres = 1000; // デフォルトは1km (1000m)
-      if (zoom >= 16) intervalMetres = 100;  // 拡大したら100m単位の目盛りに
-      if (zoom <= 11) intervalMetres = 10000; // 引いたら10km単位に
-      
-      // 緯度経度からおおよそのメートル換算でグリッド線を生成
-      // (本来はMGRSの投影面に合わせる必要がありますが、ブラウザ負荷を下げてイメージに近づけるための近似処理です)
-      const latSpacing = intervalMetres / 111320; 
-      const lngSpacing = intervalMetres / (111320 * Math.cos(map.getCenter().lat * Math.PI / 180));
-      
-      const startLat = Math.floor(bounds.getSouth() / latSpacing) * latSpacing;
-      const endLat = Math.ceil(bounds.getNorth() / latSpacing) * latSpacing;
-      const startLng = Math.floor(bounds.getWest() / lngSpacing) * lngSpacing;
-      const endLng = Math.ceil(bounds.getEast() / lngSpacing) * lngSpacing;
+    // 画面サイズ取得と1kmグリッドの中央配置
+    const pxPerMeter = 0.6; 
+    const gridPxSize = 1000 * pxPerMeter; // 600px
 
-      // 縦線の描画
-      for (let lng = startLng; lng <= endLng; lng += lngSpacing) {
-        L.polyline([[startLat, lng], [endLat, lng]], {
-          color: intervalMetres === 100 ? '#999999' : '#1a1a1a',
-          weight: intervalMetres === 100 ? 1 : 2,
-          dashArray: intervalMetres === 100 ? '4, 4' : null
-        }).addTo(gridLayer);
-      }
-
-      // 横線の描画
-      for (let lat = startLat; lat <= endLat; lat += latSpacing) {
-        L.polyline([[lat, startLng], [lat, endLng]], {
-          color: intervalMetres === 100 ? '#999999' : '#1a1a1a',
-          weight: intervalMetres === 100 ? 1 : 2,
-          dashArray: intervalMetres === 100 ? '4, 4' : null
-        }).addTo(gridLayer);
-      }
+    function initLayout() {
+      const cWidth = container.clientWidth;
+      const cHeight = container.clientHeight;
+      
+      // グリッドをコンテナの真ん中に配置
+      gridSquare.style.left = `${(cWidth - gridPxSize) / 2}px`;
+      gridSquare.style.top = `${(cHeight - gridPxSize) / 2}px`;
     }
 
-    // 地図が動いたりズームが変わったらグリッドを再描画
-    map.on('moveend', drawMGRSGrid);
-    drawMGRSGrid();
+    window.addEventListener('resize', initLayout);
+    initLayout();
 
+    // マウスが動いた時の処理（MGRSデータの計算と反映）
+    container.addEventListener('mousemove', (e) => {
+      const rect = gridSquare.getBoundingClientRect();
+      
+      // 1kmグリッドの左上角からのマウスピクセル距離を計算
+      const mouseXFromGridLeft = e.clientX - rect.left;
+      const mouseYFromGridTop = e.clientY - rect.top;
+
+      // ピクセルをメートル（m）に逆換算 (0m 〜 1000m)
+      const meterX = Math.max(0, Math.min(1000, mouseXFromGridLeft / pxPerMeter));
+      const meterY = Math.max(0, Math.min(1000, (gridPxSize - mouseYFromGridTop) / pxPerMeter)); // Y軸は下がプラスなので反転
+
+      // 基準点から何メートル離れているかで、動的に現在の緯度経度を疑似計算
+      // 1kmグリッドの左下を起点としてマッピング
+      const currentLat = BASE_LAT + ((meterY - 500) / METERS_PER_LAT);
+      const currentLng = BASE_LNG + ((meterX - 500) / METERS_PER_LNG);
+
+      try {
+        // 緯度経度からMGRSコード（精度5 = 1m単位精度の15文字）を取得
+        // 例: "54SUE8364580252"
+        const mgrsStr = usngConverter.LLtoUSNG(currentLat, currentLng, 5);
+
+        // MGRSの各コンポーネントを分解抽出
+        // 54S (GZD) / UE (100km平方ID) / 5桁（東） / 5桁（北）
+        const matches = mgrsStr.match(/^(\d+[A-Z])([A-Z]{2})(\d{5})(\d{5})$/);
+        
+        if (matches) {
+          document.getElementById('val-gzd').innerText = matches[1];
+          document.getElementById('val-id').innerText = matches[2];
+          
+          // 手書き図のように「100m単位（上3桁）」や「メートル単位」がわかるようハイライト
+          document.getElementById('val-east').innerText = `${matches[3].substring(0,3)}00m (${matches[3]}m)`;
+          document.getElementById('val-north').innerText = `${matches[4].substring(0,3)}00m (${matches[4]}m)`;
+          
+          document.getElementById('val-full').innerText = `${matches[1]} ${matches[2]} ${matches[3]} ${matches[4]}`;
+        }
+      } catch (err) {
+        // エリア外エラーハンドリング
+      }
+
+      // 照準線の位置更新
+      reticleX.style.top = `${e.clientY - container.getBoundingClientRect().top}px`;
+      reticleY.style.left = `${e.clientX}px`;
+    });
   </script>
 </body>
 </html>
