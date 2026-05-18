@@ -1,178 +1,125 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Tactical Grid Map</title>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>メーターベース・グリッド UI</title>
+  <style>
+    /* 【縮尺の設定】
+      画面上の 1メートル(m) を何ピクセル(px)で表すかを定義します。
+      ここでは「1m = 0.5px」としています。（1km = 500px になります）
+      拡大・縮小（ズーム）したい場合は、この数値を変更するだけです。
+    */
+    :root {
+      --px-per-meter: 0.5; 
+    }
 
-    <style>
-        body, html { 
-            margin: 0; padding: 0; width: 100%; height: 100%; 
-            overflow: hidden; background: #111;
-            font-family: 'Helvetica Neue', Arial, sans-serif;
-            user-select: none;
-        }
-        #map { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; }
-        canvas { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 2; pointer-events: none; }
+    body {
+      background-color: #f5f5f5;
+      font-family: 'Helvetica Neue', Arial, sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+    }
 
-        /* 右上インフォパネル */
-        .info-panel {
-            position: absolute; top: 15px; right: 15px; background: rgba(0, 0, 0, 0.7);
-            color: #1dd1a1; padding: 10px 14px; border-radius: 6px; font-family: monospace;
-            font-weight: bold; z-index: 10; pointer-events: none; font-size: 0.9em; text-align: right;
-            border: 1px solid rgba(60, 99, 130, 0.4);
-        }
-    </style>
+    /* 1km (1000m) グリッドの外枠
+    */
+    .grid-container-1km {
+      /* メメートル単位に縮尺倍率を掛け算してpxに変換 */
+      width: calc(1000 * var(--px-per-meter) * 1px);
+      height: calc(1000 * var(--px-per-meter) * 1px);
+      
+      background-color: #ffffff;
+      border: 3px solid #1a1a1a;
+      position: relative;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+      box-sizing: border-box;
+
+      /* 背景の「目盛り」をCSSのグラデーションで表現
+        - 500mごとの太い線
+        - 100mごとの細い線
+      */
+      background-image: 
+        /* 500mごとの十字線 */
+        linear-gradient(to right, #1a1a1a 2px, transparent 2px),
+        linear-gradient(to bottom, #1a1a1a 2px, transparent 2px),
+        /* 100mごとの補助線（目盛り） */
+        linear-gradient(to right, #cccccc 1px, transparent 1px),
+        linear-gradient(to bottom, #cccccc 1px, transparent 1px);
+      
+      /* 背景画像のサイズをメートル単位から計算 */
+      background-size: 
+        calc(500 * var(--px-per-meter) * 1px) calc(500 * var(--px-per-meter) * 1px),
+        calc(500 * var(--px-per-meter) * 1px) calc(500 * var(--px-per-meter) * 1px),
+        calc(100 * var(--px-per-meter) * 1px) calc(100 * var(--px-per-meter) * 1px),
+        calc(100 * var(--px-per-meter) * 1px) calc(100 * var(--px-per-meter) * 1px);
+      
+      background-position: -1px -1px;
+    }
+
+    /* --- ラベル・デザイン（手書き文字の情報を配置） --- */
+
+    /* 全体幅 1km を示す下側の矢印ラベル */
+    .label-1km {
+      position: absolute;
+      bottom: calc(-40 * var(--px-per-meter) * 1px);
+      left: 0;
+      /* 500m地点までの幅に合わせる場合、または1km全体に合わせる場合 */
+      width: calc(500 * var(--px-per-meter) * 1px); 
+      border-left: 2px solid #1a1a1a;
+      border-right: 2px solid #1a1a1a;
+      border-bottom: 2px solid #1a1a1a;
+      height: 10px;
+      text-align: center;
+      font-size: 14px;
+      font-weight: bold;
+      line-height: 25px;
+    }
+
+    /* 500mの区切りを示す上側のラベル */
+    .label-500m {
+      position: absolute;
+      top: calc(-30 * var(--px-per-meter) * 1px);
+      left: calc(250 * var(--px-per-meter) * 1px); /* 例として250m~500mの間を指す */
+      width: calc(250 * var(--px-per-meter) * 1px);
+      border-left: 1px dashed #333;
+      border-right: 1px dashed #333;
+      text-align: center;
+      font-size: 12px;
+      font-weight: bold;
+    }
+    .label-500m::after {
+      content: "← 500m →";
+      display: block;
+    }
+
+    /* 100mの1マスを示す上側のラベル */
+    .label-100m {
+      position: absolute;
+      top: calc(-25 * var(--px-per-meter) * 1px);
+      left: 0;
+      width: calc(100 * var(--px-per-meter) * 1px);
+      text-align: center;
+      font-size: 11px;
+      color: #666;
+    }
+    .label-100m::after {
+      content: "⇿\A100m";
+      white-space: pre;
+    }
+  </style>
 </head>
 <body>
 
-<div class="info-panel" id="info">
-    <div id="info_version">Version: V1.0</div>
-    <div id="info_grid_scale" style="color: #ff9f43;">Grid: --</div>
-</div>
+  <div class="grid-container-1km">
+    
+    <div class="label-100m"></div>
+    <div class="label-500m"></div>
+    <div class="label-1km">1km</div>
+    
+  </div>
 
-<div id="map"></div>
-<canvas id="gridCanvas"></canvas>
-
-<script>
-    const canvas = document.getElementById('gridCanvas');
-    const ctx = canvas.getContext('2d');
-
-    // --- グリッドの任意設定設定（色、透明度、自動オフの閾値） ---
-    const GRID_CONFIG = {
-        color: '255, 159, 67', // グリッドの基本色（RGB形式：現在はオレンジ）
-        mainLineOpacity: 0.5,  // 1km格子の線の透明度
-        tickLineOpacity: 0.3,  // 100m/500m目盛りの線の透明度
-        minZoom: 11,           // これよりズームアウトすると自動的にグリッドを非表示（OFF）にする
-        switchDetailZoom: 15   // これよりズームインすると100mの全面格子に切り替わる
-    };
-
-    // 地図の初期化（初期位置：上富良野演習場付近）
-    const map = L.map('map', { 
-        zoomControl: false, 
-        attributionControl: false
-    }).setView([43.45, 142.45], 13);
-
-    // 背景の航空写真タイル
-    L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', { 
-        maxZoom: 19, 
-        maxNativeZoom: 18 
-    }).addTo(map);
-
-    // キャンバスのリサイズ処理
-    function resizeCanvas() {
-        canvas.width = window.innerWidth;
-        canvas.height = window.innerHeight;
-        drawGridSystem();
-    }
-    window.onresize = resizeCanvas;
-
-    // --- 定規風目盛り付き・グリッド描画処理 ---
-    function drawGridSystem() {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        
-        const currentZoom = map.getZoom();
-
-        // 【自動オフ】設定されたズームレベル未満なら何も描画せずに終了
-        if (currentZoom < GRID_CONFIG.minZoom) {
-            document.getElementById('info_grid_scale').innerText = `Grid: OFF`;
-            return;
-        }
-
-        // 縮尺に応じて基準となる格子間隔（1000m または 100m）を判定
-        let baseInterval = 1000; 
-        if (currentZoom >= GRID_CONFIG.switchDetailZoom) {
-            baseInterval = 100;
-        }
-
-        document.getElementById('info_grid_scale').innerText = `Grid: ${baseInterval >= 1000 ? '1km' : '100m'}`;
-
-        // 緯度経度へのメートル換算係数（北緯43度付近の平均的な基準値）
-        const latPerMeter = 1 / 111111;
-        const lngPerMeter = 1 / 81000;
-
-        const screenBounds = map.getBounds();
-        const southWest = screenBounds.getSouthWest();
-        const northEast = screenBounds.getNorthEast();
-
-        const latStep = baseInterval * latPerMeter;
-        const lngStep = baseInterval * lngPerMeter;
-
-        const startLat = Math.floor(southWest.lat / latStep) * latStep;
-        const startLng = Math.floor(southWest.lng / lngStep) * lngStep;
-
-        // 1. 縦線（経度線）と定規目盛りの描画
-        for (let lng = startLng; lng <= northEast.lng; lng += lngStep) {
-            ctx.strokeStyle = `rgba(${GRID_CONFIG.color}, ${GRID_CONFIG.mainLineOpacity})`;
-            ctx.lineWidth = 1.0;
-            
-            const startPoint = map.latLngToContainerPoint([southWest.lat, lng]);
-            ctx.beginPath();
-            ctx.moveTo(startPoint.x, 0);
-            ctx.lineTo(startPoint.x, canvas.height);
-            ctx.stroke();
-
-            // 1km格子の時、100mごとに定規風の目盛り線を付与
-            if (baseInterval === 1000) {
-                ctx.strokeStyle = `rgba(${GRID_CONFIG.color}, ${GRID_CONFIG.tickLineOpacity})`;
-                for (let m = 100; m < 1000; m += 100) {
-                    const tickLng = lng + (m * lngPerMeter);
-                    if (tickLng > northEast.lng) break;
-                    
-                    const tickPoint = map.latLngToContainerPoint([southWest.lat, tickLng]);
-                    const tickLength = (m === 500) ? 12 : 6; // 500mは少し長く、他は短く
-
-                    ctx.beginPath();
-                    for (let y = 0; y < canvas.height; y += 100) {
-                        ctx.moveTo(tickPoint.x, y);
-                        ctx.lineTo(tickPoint.x + tickLength, y);
-                    }
-                    ctx.stroke();
-                }
-            }
-        }
-
-        // 2. 横線（緯度線）と定規目盛りの描画
-        for (let lat = startLat; lat <= northEast.lat; lat += latStep) {
-            ctx.strokeStyle = `rgba(${GRID_CONFIG.color}, ${GRID_CONFIG.mainLineOpacity})`;
-            ctx.lineWidth = 1.0;
-
-            const startPoint = map.latLngToContainerPoint([lat, southWest.lng]);
-            ctx.beginPath();
-            ctx.moveTo(0, startPoint.y);
-            ctx.lineTo(canvas.width, startPoint.y);
-            ctx.stroke();
-
-            // 1km格子の時、100mごとに定規風の目盛り線を付与
-            if (baseInterval === 1000) {
-                ctx.strokeStyle = `rgba(${GRID_CONFIG.color}, ${GRID_CONFIG.tickLineOpacity})`;
-                for (let m = 100; m < 1000; m += 100) {
-                    const tickLat = lat + (m * latPerMeter);
-                    if (tickLat > northEast.lat) break;
-
-                    const tickPoint = map.latLngToContainerPoint([tickLat, southWest.lng]);
-                    const tickLength = (m === 500) ? 12 : 6;
-
-                    ctx.beginPath();
-                    for (let x = 0; x < canvas.width; x += 100) {
-                        ctx.moveTo(x, tickPoint.y);
-                        ctx.lineTo(x, tickPoint.y - tickLength);
-                    }
-                    ctx.stroke();
-                }
-            }
-        }
-    }
-
-    // 地図イベントの紐付け
-    map.on('move', drawGridSystem);
-    map.on('zoomend', drawGridSystem);
-
-    window.onload = () => {
-        resizeCanvas();
-    };
-</script>
 </body>
 </html>
