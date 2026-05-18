@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Tactical Map - Extreme Mobile Stable</title>
+    <title>Tactical Map - Precision LatLng System</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/mgrs/1.0.0/mgrs.js"></script>
@@ -120,7 +120,6 @@
                 <label style="font-size:0.85em; font-weight:bold; color:#fff;">■ 背景地図切り替え</label>
                 <div class="map-selector">
                     <div class="map-btn-row">
-                        <button class="btn-map" id="btn_map_gsistd" onclick="changeMapLayer('gsistd')">陸自地図</button>
                         <button class="btn-map" id="btn_map_gsisat" onclick="changeMapLayer('gsisat')">航空写真</button>
                         <button class="btn-map" id="btn_map_off" onclick="changeMapLayer('off')">オフ</button>
                     </div>
@@ -135,7 +134,7 @@
 </div>
 
 <div class="info-panel" id="info">
-    <div id="info_version">Version: V2.1</div>
+    <div id="info_version">Version: V2.3</div>
     <div id="info_zone">Area: --</div>
 </div>
 
@@ -147,7 +146,7 @@
     const canvas = document.getElementById('gridCanvas');
     const ctx = canvas.getContext('2d');
 
-    const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([43.46, 142.45], 12);
+    const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([43.41666, 142.45], 12);
 
     function toggleMenu(e) { if(e) e.stopPropagation(); sidePanel.classList.toggle('open'); }
     function closeMenu() { sidePanel.classList.remove('open'); }
@@ -160,13 +159,11 @@
     window.onresize = resizeCanvas;
 
     const mapLayers = {
-        gsistd: L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', { maxZoom: 18 }),
         gsisat: L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', { maxZoom: 19, maxNativeZoom: 18 })
     };
-    let activeLayerType = 'gsistd';
+    let activeLayerType = 'gsisat';
 
     function changeMapLayer(type) {
-        if (mapLayers.gsistd) map.removeLayer(mapLayers.gsistd);
         if (mapLayers.gsisat) map.removeLayer(mapLayers.gsisat);
         const mapElement = document.getElementById('map');
 
@@ -177,27 +174,28 @@
             mapLayers[type].addTo(map);
         }
         activeLayerType = type;
-        ['gsistd', 'gsisat', 'off'].forEach(t => {
+        ['gsisat', 'off'].forEach(t => {
             const btn = document.getElementById(`btn_map_${t}`);
             if (btn) btn.classList.toggle('active', t === type);
         });
     }
 
-    // --- 【極限軽量化】可視領域限定・オンデマンド描画システム ---
+    // --- 【位置修正：右（東）へシフト】オンデマンド描画システム ---
+    // 左にズレていたのを直すため、経度の数値を東側（142.435〜142.510）に修正しました。
     const kamifuranoLayersConfig = [
         {
             image: 'kamifurano1.jpg', // 上（北）
             bounds: [
-                [43.50000, 142.37500],
-                [43.41666, 142.50000]
+                [43.50000, 142.43500],
+                [43.41666, 142.51000]
             ],
             overlay: null
         },
         {
             image: 'kamifurano2.jpg', // 下（南）
             bounds: [
-                [43.41666, 142.37500],
-                [43.33333, 142.50000]
+                [43.41666, 142.43500],
+                [43.33333, 142.51000]
             ],
             overlay: null
         }
@@ -205,21 +203,18 @@
 
     let isCombinedMapOn = false;
 
-    // ★ズーム中、画面外にはみ出た画像の描画を強制停止させてスマホのRAMを守る処理
     function optimizeMemoryOnMove() {
         if (!isCombinedMapOn) return;
         const screenBounds = map.getBounds();
 
         kamifuranoLayersConfig.forEach(layer => {
             const layerBounds = L.latLngBounds(layer.bounds);
-            // 画面内に画像が少しでも映っているか判定
             if (screenBounds.intersects(layerBounds)) {
                 if (!layer.overlay) {
                     layer.overlay = L.imageOverlay(layer.image, layer.bounds, { opacity: 0.85, interactive: false });
                     layer.overlay.addTo(map);
                 }
             } else {
-                // 画面外に消えた画像は即座にメモリから消去
                 if (layer.overlay) {
                     map.removeLayer(layer.overlay);
                     layer.overlay = null;
@@ -244,8 +239,8 @@
             isCombinedMapOn = false;
         } else {
             isCombinedMapOn = true;
-            optimizeMemoryOnMove(); // 現在の画面に映る方だけを生成
-            map.on('moveend', optimizeMemoryOnMove); // スクロール終了時にも自動判定
+            optimizeMemoryOnMove();
+            map.on('moveend', optimizeMemoryOnMove);
             if (btn) btn.classList.add('active');
             closeMenu();
         }
@@ -320,7 +315,7 @@
 
     window.onload = () => {
         resizeCanvas();
-        changeMapLayer('gsistd');
+        changeMapLayer('gsisat');
     };
 </script>
 </body>
