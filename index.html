@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Tactical Map - Precise TFW Grid System</title>
+    <title>Tactical Map - Scale Grid System</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/mgrs/1.0.0/mgrs.js"></script>
@@ -124,8 +124,9 @@
                         <button class="btn-map" id="btn_map_off" onclick="changeMapLayer('off')">オフ</button>
                     </div>
                     
-                    <label style="font-size:0.85em; font-weight:bold; color:#00d2d3; margin-top:12px; display:block;">■ 自作画像レイヤー</label>
-                    <button class="btn-map" id="btn_map_custom_all" onclick="toggleCombinedKamifuranoMap()">上富良野演習場 ON/OFF</button>
+                    <label style="font-size:0.85em; font-weight:bold; color:#00d2d3; margin-top:12px; display:block;">■ 自作画像レイヤー (クラッシュ防止分離版)</label>
+                    <button class="btn-map" id="btn_map_kamifurano1" onclick="toggleCustomLayer(0)">上富良野 (その1:北側) ON/OFF</button>
+                    <button class="btn-map" id="btn_map_kamifurano2" onclick="toggleCustomLayer(1)">上富良野 (その2:南側) ON/OFF</button>
                 </div>
             </div>
         </div>
@@ -134,7 +135,8 @@
 </div>
 
 <div class="info-panel" id="info">
-    <div id="info_version">Version: V2.4</div>
+    <div id="info_version">Version: V2.5</div>
+    <div id="info_grid_scale" style="color: #ff9f43;">Grid: --</div>
     <div id="info_zone">Area: --</div>
 </div>
 
@@ -146,7 +148,6 @@
     const canvas = document.getElementById('gridCanvas');
     const ctx = canvas.getContext('2d');
 
-    // 初期位置を上富良野演習場中心にセット
     const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([43.41666, 142.46], 12);
 
     function toggleMenu(e) { if(e) e.stopPropagation(); sidePanel.classList.toggle('open'); }
@@ -159,7 +160,7 @@
     function resizeCanvas() {
         canvas.width = window.innerWidth;
         canvas.height = window.innerHeight;
-        drawGrid();
+        drawDynamicGrid();
     }
     window.onresize = resizeCanvas;
 
@@ -167,7 +168,7 @@
     const mapLayers = {
         gsisat: L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', { maxZoom: 19, maxNativeZoom: 18 })
     };
-    let activeLayerType = 'off'; // 初期は真っ暗(オフ)
+    let activeLayerType = 'off';
 
     function changeMapLayer(type) {
         if (mapLayers.gsisat) map.removeLayer(mapLayers.gsisat);
@@ -186,102 +187,108 @@
         });
     }
 
-    // --- 【TFWデータ準拠】厳密な位置座標範囲 ---
-    // 提供されたtfwデータ（解像度および原点）と、画像のピクセルサイズ(17,710 × 12,753)から正確に計算。
-    // 「その1」と「その2」が隙間なくピッタリ隣接する正しいバウンズです。
-    const kamifuranoLayersConfig = [
+    // --- 【TFW正確配置データ】個別管理化 ---
+    const customLayersConfig = [
         {
-            image: 'kamifurano1.jpg', // 北側 (その1)
-            bounds: [
-                [43.416666, 142.408333], // 南西端
-                [43.500000, 142.500000]  // 北東端
-            ],
-            overlay: null
+            id: 'btn_map_kamifurano1',
+            image: 'kamifurano1.jpg',
+            bounds: [[43.416666, 142.408333], [43.500000, 142.500000]],
+            overlay: null,
+            isOn: false
         },
         {
-            image: 'kamifurano2.jpg', // 南側 (その2)
-            bounds: [
-                [43.333333, 142.408333], // 南西端
-                [43.416666, 142.500000]  // 北東端
-            ],
-            overlay: null
+            id: 'btn_map_kamifurano2',
+            image: 'kamifurano2.jpg',
+            bounds: [[43.333333, 142.408333], [43.416666, 142.500000]],
+            overlay: null,
+            isOn: false
         }
     ];
 
-    let isCombinedMapOn = false;
+    function toggleCustomLayer(index) {
+        const layer = customLayersConfig[index];
+        const btn = document.getElementById(layer.id);
 
-    function optimizeMemoryOnMove() {
-        if (!isCombinedMapOn) return;
-        const screenBounds = map.getBounds();
-
-        kamifuranoLayersConfig.forEach(layer => {
-            const layerBounds = L.latLngBounds(layer.bounds);
-            if (screenBounds.intersects(layerBounds)) {
-                if (!layer.overlay) {
-                    layer.overlay = L.imageOverlay(layer.image, layer.bounds, { opacity: 0.85, interactive: false });
-                    layer.overlay.addTo(map);
-                }
-            } else {
-                if (layer.overlay) {
-                    map.removeLayer(layer.overlay);
-                    layer.overlay = null;
-                }
+        if (layer.isOn) {
+            if (layer.overlay) {
+                map.removeLayer(layer.overlay);
+                layer.overlay = null;
             }
-        });
-    }
-
-    function toggleCombinedKamifuranoMap() {
-        const btn = document.getElementById('btn_map_custom_all');
-        if (!window.map) return;
-
-        if (isCombinedMapOn) {
-            map.off('moveend', optimizeMemoryOnMove);
-            kamifuranoLayersConfig.forEach(layer => {
-                if (layer.overlay) {
-                    map.removeLayer(layer.overlay);
-                    layer.overlay = null;
-                }
-            });
             if (btn) btn.classList.remove('active');
-            isCombinedMapOn = false;
+            layer.isOn = false;
         } else {
-            isCombinedMapOn = true;
-            optimizeMemoryOnMove();
-            map.on('moveend', optimizeMemoryOnMove);
+            layer.overlay = L.imageOverlay(layer.image, layer.bounds, { opacity: 0.85, interactive: false });
+            layer.overlay.addTo(map);
             if (btn) btn.classList.add('active');
+            layer.isOn = true;
             closeMenu();
         }
     }
 
-    // --- 画面内常時グリッド（マス目）描画システム ---
-    // 初期状態がオフでも位置を把握しやすいよう、画面全体に100px間隔の戦術マス目を描画します。
-    function drawGrid() {
+
+    // --- 実距離連動型・動的タクティカルグリッドシステム ---
+    function drawDynamicGrid() {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         
-        ctx.strokeStyle = 'rgba(0, 210, 211, 0.25)'; // 薄いシアン色
+        const zoom = map.getZoom();
+        let targetMeter = 1000; // デフォルト 1km格子
+
+        // ズームレベルに応じて表示幅の基準を変更
+        if (zoom >= 15) {
+            targetMeter = 100;   // 拡大時は100m格子
+        } else if (zoom >= 13) {
+            targetMeter = 500;   // 中距離は500m格子
+        } else {
+            targetMeter = 1000;  // 縮小時は1km格子
+        }
+
+        // 右上パネルに現在のマス目スケールを表示
+        const scaleText = targetMeter >= 1000 ? `${targetMeter/1000}km` : `${targetMeter}m`;
+        document.getElementById('info_grid_scale').innerText = `Grid: ${scaleText}`;
+
+        // 地図上の緯度・経度の1度あたりの概算距離(上富良野付近：緯度43.4°基準)
+        // 経度1度 ≒ 81000m , 緯度1度 ≒ 111000m
+        const latPerMeter = 1 / 111000;
+        const lngPerMeter = 1 / 81000;
+
+        const screenBounds = map.getBounds();
+        const southWest = screenBounds.getSouthWest();
+        const northEast = screenBounds.getNorthEast();
+
+        // グリッドの間隔（緯度・経度単位）
+        const latStep = targetMeter * latPerMeter;
+        const lngStep = targetMeter * lngPerMeter;
+
+        // 描画開始基準点（端数を丸める）
+        const startLat = Math.floor(southWest.lat / latStep) * latStep;
+        const startLng = Math.floor(southWest.lng / lngStep) * lngStep;
+
+        ctx.strokeStyle = 'rgba(0, 210, 211, 0.28)'; // シアン
         ctx.lineWidth = 1.0;
 
-        const gridSize = 100; // マス目のサイズ（ピクセル）
-
-        // 縦線
-        for (let x = 0; x < canvas.width; x += gridSize) {
+        // 経度線（縦線）の描写
+        for (let lng = startLng; lng <= northEast.lng; lng += lngStep) {
+            const point = map.latLngToContainerPoint([southWest.lat, lng]);
             ctx.beginPath();
-            ctx.moveTo(x, 0);
-            ctx.lineTo(x, canvas.height);
+            ctx.moveTo(point.x, 0);
+            ctx.lineTo(point.x, canvas.height);
             ctx.stroke();
         }
-        // 横線
-        for (let y = 0; y < canvas.height; y += gridSize) {
+
+        // 緯度線（横線）の描写
+        for (let lat = startLat; lat <= northEast.lat; lat += latStep) {
+            const point = map.latLngToContainerPoint([lat, southWest.lng]);
             ctx.beginPath();
-            ctx.moveTo(0, y);
-            ctx.lineTo(canvas.width, y);
+            ctx.moveTo(0, point.y);
+            ctx.lineTo(canvas.width, point.y);
             ctx.stroke();
         }
     }
 
-    // マップが動いた時にもマス目を維持・同期
-    map.on('move', drawGrid);
-    map.on('zoomend', drawGrid);
+    // 地図の移動・拡縮イベントにグリッド描画を同期
+    map.on('move', drawDynamicGrid);
+    map.on('zoomend', drawDynamicGrid);
+
 
     // --- MGRS解析システム ---
     const tacticalMarkers = { pos: null, op1: null, op2: null, target: null };
@@ -352,7 +359,7 @@
 
     window.onload = () => {
         resizeCanvas();
-        changeMapLayer('off'); // 初期状態を「オフ（真っ暗）」に変更
+        changeMapLayer('off');
     };
 </script>
 </body>
