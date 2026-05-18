@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Tactical Map - Mobile Optimized System</title>
+    <title>Tactical Map - Extreme Mobile Stable</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/mgrs/1.0.0/mgrs.js"></script>
@@ -135,7 +135,7 @@
 </div>
 
 <div class="info-panel" id="info">
-    <div id="info_version">Version: V2.0</div>
+    <div id="info_version">Version: V2.1</div>
     <div id="info_zone">Area: --</div>
 </div>
 
@@ -147,7 +147,6 @@
     const canvas = document.getElementById('gridCanvas');
     const ctx = canvas.getContext('2d');
 
-    // 地図の初期設定
     const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([43.46, 142.45], 12);
 
     function toggleMenu(e) { if(e) e.stopPropagation(); sidePanel.classList.toggle('open'); }
@@ -160,7 +159,6 @@
     function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
     window.onresize = resizeCanvas;
 
-    // 背景レイヤー
     const mapLayers = {
         gsistd: L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', { maxZoom: 18 }),
         gsisat: L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', { maxZoom: 19, maxNativeZoom: 18 })
@@ -185,12 +183,10 @@
         });
     }
 
-    // --- メモリ保護型・固定座標画像配置システム ---
-    // TFWファイルの自動読み込みを廃止し、プログラム側で最初から計算済みの「上下並び」の座標をハードコードしました。
-    // これにより通信と計算の負荷をなくし、メモリリークを防ぎます。
+    // --- 【極限軽量化】可視領域限定・オンデマンド描画システム ---
     const kamifuranoLayersConfig = [
         {
-            image: 'kamifurano1.jpg', // その1（上/北）
+            image: 'kamifurano1.jpg', // 上（北）
             bounds: [
                 [43.50000, 142.37500],
                 [43.41666, 142.50000]
@@ -198,7 +194,7 @@
             overlay: null
         },
         {
-            image: 'kamifurano2.jpg', // その2（下/南）
+            image: 'kamifurano2.jpg', // 下（南）
             bounds: [
                 [43.41666, 142.37500],
                 [43.33333, 142.50000]
@@ -209,34 +205,48 @@
 
     let isCombinedMapOn = false;
 
+    // ★ズーム中、画面外にはみ出た画像の描画を強制停止させてスマホのRAMを守る処理
+    function optimizeMemoryOnMove() {
+        if (!isCombinedMapOn) return;
+        const screenBounds = map.getBounds();
+
+        kamifuranoLayersConfig.forEach(layer => {
+            const layerBounds = L.latLngBounds(layer.bounds);
+            // 画面内に画像が少しでも映っているか判定
+            if (screenBounds.intersects(layerBounds)) {
+                if (!layer.overlay) {
+                    layer.overlay = L.imageOverlay(layer.image, layer.bounds, { opacity: 0.85, interactive: false });
+                    layer.overlay.addTo(map);
+                }
+            } else {
+                // 画面外に消えた画像は即座にメモリから消去
+                if (layer.overlay) {
+                    map.removeLayer(layer.overlay);
+                    layer.overlay = null;
+                }
+            }
+        });
+    }
+
     function toggleCombinedKamifuranoMap() {
         const btn = document.getElementById('btn_map_custom_all');
         if (!window.map) return;
 
         if (isCombinedMapOn) {
-            // 【OFF】メモリを完全に解放するため、非表示時にオブジェクトごとクリアします
+            map.off('moveend', optimizeMemoryOnMove);
             kamifuranoLayersConfig.forEach(layer => {
                 if (layer.overlay) {
                     map.removeLayer(layer.overlay);
-                    layer.overlay = null; // メモリ解放
+                    layer.overlay = null;
                 }
             });
             if (btn) btn.classList.remove('active');
             isCombinedMapOn = false;
         } else {
-            // 【ON】
-            kamifuranoLayersConfig.forEach(layer => {
-                if (!layer.overlay) {
-                    layer.overlay = L.imageOverlay(layer.image, layer.bounds, {
-                        opacity: 0.85,
-                        interactive: false,
-                        updateWhenIdle: true // ★スマホが止まらないように描画を最適化
-                    });
-                }
-                layer.overlay.addTo(map);
-            });
-            if (btn) btn.classList.add('active');
             isCombinedMapOn = true;
+            optimizeMemoryOnMove(); // 現在の画面に映る方だけを生成
+            map.on('moveend', optimizeMemoryOnMove); // スクロール終了時にも自動判定
+            if (btn) btn.classList.add('active');
             closeMenu();
         }
     }
