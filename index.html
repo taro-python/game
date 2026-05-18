@@ -3,71 +3,21 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Tactical Map - UTM Projection System</title>
+    <title>Tactical Grid Map</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/mgrs/1.0.0/mgrs.js"></script>
 
     <style>
         body, html { 
             margin: 0; padding: 0; width: 100%; height: 100%; 
             overflow: hidden; background: #111;
             font-family: 'Helvetica Neue', Arial, sans-serif;
-            user-select: none; color: #e0e0e0;
+            user-select: none;
         }
         #map { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; }
         canvas { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 2; pointer-events: none; }
 
-        .menu-btn {
-            position: absolute; top: 15px; left: 15px; width: 45px; height: 45px;
-            background: rgba(30, 39, 46, 0.9); border: 1px solid #3c6382; border-radius: 8px;
-            cursor: pointer; z-index: 100; display: flex; flex-direction: column;
-            justify-content: space-around; padding: 12px; box-sizing: border-box;
-            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
-        }
-        .menu-btn div { width: 100%; height: 3px; background: #f5f6fa; border-radius: 2px; }
-
-        .side-panel {
-            position: absolute; top: 0; left: -340px; width: 320px; height: 100vh;
-            background: rgba(24, 32, 38, 0.98); box-shadow: 5px 0 25px rgba(0,0,0,0.7);
-            z-index: 90; transition: transform 0.3s ease; padding: 80px 0 20px 0;
-            box-sizing: border-box; overflow-y: auto; border-right: 1px solid #2c3e50;
-        }
-        .side-panel.open { transform: translateX(340px); }
-        .menu-category { border-bottom: 1px solid #2c3e50; }
-        
-        .menu-header {
-            padding: 16px 20px; background: #1e272e; font-weight: bold; font-size: 1em;
-            color: #00d2d3; cursor: pointer; display: flex; justify-content: space-between; align-items: center;
-        }
-        .menu-header::after { content: '▼'; font-size: 0.8em; color: #718093; transition: transform 0.3s; }
-        .menu-category.active .menu-header::after { transform: rotate(-180deg); color: #00d2d3; }
-        
-        .menu-content { max-height: 0; overflow: hidden; transition: max-height 0.3s ease-out; background: #182026; }
-        .menu-category.active .menu-content { max-height: 800px; transition: max-height 0.3s ease-in; }
-        .menu-inner-padding { padding: 20px; }
-
-        .input-group { margin-bottom: 16px; }
-        .input-group label { display: block; font-size: 0.85em; font-weight: bold; margin-bottom: 6px; }
-        input[type="text"] {
-            width: 100%; padding: 10px; background: #2f3640; border: 1px solid #57606f;
-            border-radius: 6px; color: #fff; font-family: monospace; font-size: 1.1em; font-weight: bold; box-sizing: border-box;
-        }
-
-        .btn-submit {
-            width: 100%; padding: 12px; background: #10ac84; color: white; border: none;
-            border-radius: 6px; font-size: 1em; font-weight: bold; cursor: pointer; margin-top: 10px;
-        }
-
-        .map-selector { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-        .map-btn-row { display: flex; gap: 6px; }
-        .btn-map {
-            flex: 1; padding: 12px 4px; background: #2c3e50; border: 1px solid #34495e;
-            color: #bdc3c7; font-size: 0.85em; font-weight: bold; border-radius: 6px; cursor: pointer;
-            transition: all 0.2s; text-align: center;
-        }
-        .btn-map.active { background: #00d2d3; color: #111; border-color: #00d2d3; box-shadow: 0 0 10px rgba(0,210,211,0.4); }
-
+        /* 右上インフォパネル */
         .info-panel {
             position: absolute; top: 15px; right: 15px; background: rgba(0, 0, 0, 0.7);
             color: #1dd1a1; padding: 10px 14px; border-radius: 6px; font-family: monospace;
@@ -78,322 +28,150 @@
 </head>
 <body>
 
-<div class="menu-btn" onclick="toggleMenu(event)">
-    <div></div><div></div><div></div>
-</div>
-
-<div class="side-panel" id="sidePanel" onclick="event.stopPropagation()">
-    
-    <div class="menu-category" id="cat_registration">
-        <div class="menu-header" onclick="toggleCategory('cat_registration')">座標登録</div>
-        <div class="menu-content">
-            <div class="menu-inner-padding">
-                <div class="input-group">
-                    <label style="color:#00d2d3;">■ グリッド指定</label>
-                    <input type="text" id="mgrs_zone" placeholder="例: 54TYN" value="54TYN">
-                </div>
-                <div class="input-group">
-                    <label style="color:#ff9f43;">▼ 陣地座標</label>
-                    <input type="text" id="mgrs_pos" placeholder="例: 1234567890" value="">
-                </div>
-                <div class="input-group">
-                    <label style="color:#54a0ff;">▼ 第1観測座標 [OP1]</label>
-                    <input type="text" id="mgrs_op1" placeholder="例: 1234567890">
-                </div>
-                <div class="input-group">
-                    <label style="color:#00cec9;">▼ 第2観測座標 [OP2]</label>
-                    <input type="text" id="mgrs_op2" placeholder="例: 1234567890">
-                </div>
-                <div class="input-group">
-                    <label style="color:#ff6b6b;">▼ 目標座標 [TG]</label>
-                    <input type="text" id="mgrs_target" placeholder="例: 1234567890">
-                </div>
-                <button class="btn-submit" onclick="processRegistration()">座標をマップに反映</button>
-            </div>
-        </div>
-    </div>
-
-    <div class="menu-category" id="cat_map_display">
-        <div class="menu-header" onclick="toggleCategory('cat_map_display')">マップ表示</div>
-        <div class="menu-content">
-            <div class="menu-inner-padding">
-                <label style="font-size:0.85em; font-weight:bold; color:#fff;">■ 背景地図切り替え</label>
-                <div class="map-selector">
-                    <div class="map-btn-row">
-                        <button class="btn-map" id="btn_map_gsisat" onclick="changeMapLayer('gsisat')">航空写真</button>
-                        <button class="btn-map" id="btn_map_off" onclick="changeMapLayer('off')">オフ</button>
-                    </div>
-                    
-                    <label style="font-size:0.85em; font-weight:bold; color:#00d2d3; margin-top:12px; display:block;">■ 自作画像レイヤー (UTMプロジェクション版)</label>
-                    <button class="btn-map" id="btn_map_kamifurano1" onclick="toggleCustomLayer(0)">上富良野 (その1:北側) ON/OFF</button>
-                    <button class="btn-map" id="btn_map_kamifurano2" onclick="toggleCustomLayer(1)">上富良野 (その2:南側) ON/OFF</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-</div>
-
 <div class="info-panel" id="info">
-    <div id="info_version">Version: V2.7</div>
+    <div id="info_version">Version: V1.0</div>
     <div id="info_grid_scale" style="color: #ff9f43;">Grid: --</div>
-    <div id="info_zone">Area: --</div>
 </div>
 
 <div id="map"></div>
 <canvas id="gridCanvas"></canvas>
 
 <script>
-    const sidePanel = document.getElementById('sidePanel');
     const canvas = document.getElementById('gridCanvas');
     const ctx = canvas.getContext('2d');
 
-    const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([43.435, 142.455], 13);
+    // --- グリッドの任意設定設定（色、透明度、自動オフの閾値） ---
+    const GRID_CONFIG = {
+        color: '255, 159, 67', // グリッドの基本色（RGB形式：現在はオレンジ）
+        mainLineOpacity: 0.5,  // 1km格子の線の透明度
+        tickLineOpacity: 0.3,  // 100m/500m目盛りの線の透明度
+        minZoom: 11,           // これよりズームアウトすると自動的にグリッドを非表示（OFF）にする
+        switchDetailZoom: 15   // これよりズームインすると100mの全面格子に切り替わる
+    };
 
-    function toggleMenu(e) { if(e) e.stopPropagation(); sidePanel.classList.toggle('open'); }
-    function closeMenu() { sidePanel.classList.remove('open'); }
-    function toggleCategory(id) { document.getElementById(id).classList.toggle('active'); }
+    // 地図の初期化（初期位置：上富良野演習場付近）
+    const map = L.map('map', { 
+        zoomControl: false, 
+        attributionControl: false
+    }).setView([43.45, 142.45], 13);
 
-    document.getElementById('map').addEventListener('mousedown', closeMenu);
-    document.getElementById('map').addEventListener('touchstart', closeMenu);
+    // 背景の航空写真タイル
+    L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', { 
+        maxZoom: 19, 
+        maxNativeZoom: 18 
+    }).addTo(map);
 
+    // キャンバスのリサイズ処理
     function resizeCanvas() {
         canvas.width = window.innerWidth;
         canvas.height = window.innerHeight;
-        drawDynamicGrid();
+        drawGridSystem();
     }
     window.onresize = resizeCanvas;
 
-    // 背景レイヤー
-    const mapLayers = {
-        gsisat: L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', { maxZoom: 19, maxNativeZoom: 18 })
-    };
-    let activeLayerType = 'off';
-
-    function changeMapLayer(type) {
-        if (mapLayers.gsisat) map.removeLayer(mapLayers.gsisat);
-        const mapElement = document.getElementById('map');
-
-        if (type === 'off') {
-            mapElement.style.background = '#111';
-        } else {
-            mapElement.style.background = '#fff';
-            mapLayers[type].addTo(map);
-        }
-        activeLayerType = type;
-        ['gsisat', 'off'].forEach(t => {
-            const btn = document.getElementById(`btn_map_${t}`);
-            if (btn) btn.classList.toggle('active', t === type);
-        });
-    }
-
-    // --- UTM (Zone 54) から 緯度経度(WGS84) への高速コンバータ ---
-    function utmToLatLng(easting, northing, zone = 54) {
-        const sa = 6378137.0;
-        const sb = 6356752.314245;
-        const e2 = Math.sqrt((sa*sa) - (sb*sb)) / sb;
-        const e = Math.sqrt((sa*sa) - (sb*sb)) / sa;
-        const e4 = e * e;
-        const cVal = (sa * sa) / sb;
-
-        const x = easting - 500000.0;
-        const y = northing;
-
-        const sLong0 = ((zone * 6) - 183) * Math.PI / 180.0;
-        const M = y / 0.9996;
-        const mu = M / (sa * (1.0 - (e4 / 4.0) - (3.0 * e4 * e4 / 64.0) - (5.0 * e4 * e4 * e4 / 256.0)));
-
-        const phi1 = mu + ((3.0 * e2 / 2.0) - (27.0 * e2 * e2 * e2 / 32.0)) * Math.sin(2.0 * mu)
-                     + ((21.0 * e2 * e2 / 16.0) - (55.0 * e2 * e2 * e2 * e2 / 32.0)) * Math.sin(4.0 * mu);
-
-        const C1 = e2 * Math.cos(phi1) * Math.cos(phi1);
-        const T1 = Math.tan(phi1) * Math.tan(phi1);
-        const N1 = cVal / Math.sqrt(1.0 + e2 * Math.cos(phi1) * Math.cos(phi1));
-        const R1 = sa * (1.0 - e4) / Math.pow(1.0 - e4 * Math.sin(phi1) * Math.sin(phi1), 1.5);
-        const D = x / (N1 * 0.9996);
-
-        let lat = phi1 - (N1 * Math.tan(phi1) / R1) * ((D * D / 2.0) - (5.0 + 3.0 * T1 + 10.0 * C1 - 4.0 * C1 * C1 - 9.0 * e2) * Math.pow(D, 4.0) / 24.0);
-        let lng = sLong0 + (D - (1.0 + 2.0 * T1 + C1) * Math.pow(D, 3.0) / 6.0 + (5.0 - 2.0 * C1 + 28.0 * T1 - 3.0 * C1 * C1 + 8.0 * e2 + 24.0 * T1 * T1) * Math.pow(D, 5.0) / 120.0) / Math.cos(phi1);
-
-        return [lat * 180.0 / Math.PI, lng * 180.0 / Math.PI];
-    }
-
-    // --- UTM原点・ピクセルサイズ定義に基づき境界線を計算 ---
-    const pX = 0.5;
-    const pY = 0.5;
-
-    // その1 (北側) のUTM端点
-    const utm1_SW = utmToLatLng(533000, 4807400);
-    const utm1_NE = utmToLatLng(533000 + (17710 * pX), 4807400 + (12753 * pY));
-
-    // その2 (南側) のUTM端点
-    const utm2_SW = utmToLatLng(533000, 4807400 - (12753 * pY));
-    const utm2_NE = utmToLatLng(533000 + (17710 * pX), 4807400);
-
-    const customLayersConfig = [
-        {
-            id: 'btn_map_kamifurano1',
-            image: 'kamifurano1.jpg',
-            bounds: [utm1_SW, utm1_NE],
-            overlay: null,
-            isOn: false
-        },
-        {
-            id: 'btn_map_kamifurano2',
-            image: 'kamifurano2.jpg',
-            bounds: [utm2_SW, utm2_NE],
-            overlay: null,
-            isOn: false
-        }
-    ];
-
-    function toggleCustomLayer(index) {
-        const layer = customLayersConfig[index];
-        const btn = document.getElementById(layer.id);
-
-        if (layer.isOn) {
-            if (layer.overlay) {
-                map.removeLayer(layer.overlay);
-                layer.overlay = null;
-            }
-            if (btn) btn.classList.remove('active');
-            layer.isOn = false;
-        } else {
-            layer.overlay = L.imageOverlay(layer.image, layer.bounds, { opacity: 0.85, interactive: false });
-            layer.overlay.addTo(map);
-            if (btn) btn.classList.add('active');
-            layer.isOn = true;
-            closeMenu();
-        }
-    }
-
-
-    // --- 実距離連動型・動的タクティカルグリッドシステム ---
-    function drawDynamicGrid() {
+    // --- 定規風目盛り付き・グリッド描画処理 ---
+    function drawGridSystem() {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         
-        const zoom = map.getZoom();
-        let targetMeter = 1000;
+        const currentZoom = map.getZoom();
 
-        if (zoom >= 15) {
-            targetMeter = 100;
-        } else if (zoom >= 13) {
-            targetMeter = 500;
-        } else {
-            targetMeter = 1000;
+        // 【自動オフ】設定されたズームレベル未満なら何も描画せずに終了
+        if (currentZoom < GRID_CONFIG.minZoom) {
+            document.getElementById('info_grid_scale').innerText = `Grid: OFF`;
+            return;
         }
 
-        const scaleText = targetMeter >= 1000 ? `${targetMeter/1000}km` : `${targetMeter}m`;
-        document.getElementById('info_grid_scale').innerText = `Grid: ${scaleText}`;
+        // 縮尺に応じて基準となる格子間隔（1000m または 100m）を判定
+        let baseInterval = 1000; 
+        if (currentZoom >= GRID_CONFIG.switchDetailZoom) {
+            baseInterval = 100;
+        }
 
-        const latPerMeter = 1 / 111000;
+        document.getElementById('info_grid_scale').innerText = `Grid: ${baseInterval >= 1000 ? '1km' : '100m'}`;
+
+        // 緯度経度へのメートル換算係数（北緯43度付近の平均的な基準値）
+        const latPerMeter = 1 / 111111;
         const lngPerMeter = 1 / 81000;
 
         const screenBounds = map.getBounds();
         const southWest = screenBounds.getSouthWest();
         const northEast = screenBounds.getNorthEast();
 
-        const latStep = targetMeter * latPerMeter;
-        const lngStep = targetMeter * lngPerMeter;
+        const latStep = baseInterval * latPerMeter;
+        const lngStep = baseInterval * lngPerMeter;
 
         const startLat = Math.floor(southWest.lat / latStep) * latStep;
         const startLng = Math.floor(southWest.lng / lngStep) * lngStep;
 
-        // グリッド線の色をシアンから不透明度を調整したオレンジ色に変更
-        ctx.strokeStyle = 'rgba(255, 159, 67, 0.4)'; 
-        ctx.lineWidth = 1.0;
-
+        // 1. 縦線（経度線）と定規目盛りの描画
         for (let lng = startLng; lng <= northEast.lng; lng += lngStep) {
-            const point = map.latLngToContainerPoint([southWest.lat, lng]);
+            ctx.strokeStyle = `rgba(${GRID_CONFIG.color}, ${GRID_CONFIG.mainLineOpacity})`;
+            ctx.lineWidth = 1.0;
+            
+            const startPoint = map.latLngToContainerPoint([southWest.lat, lng]);
             ctx.beginPath();
-            ctx.moveTo(point.x, 0);
-            ctx.lineTo(point.x, canvas.height);
+            ctx.moveTo(startPoint.x, 0);
+            ctx.lineTo(startPoint.x, canvas.height);
             ctx.stroke();
-        }
 
-        for (let lat = startLat; lat <= northEast.lat; lat += latStep) {
-            const point = map.latLngToContainerPoint([lat, southWest.lng]);
-            ctx.beginPath();
-            ctx.moveTo(0, point.y);
-            ctx.lineTo(canvas.width, point.y);
-            ctx.stroke();
-        }
-    }
+            // 1km格子の時、100mごとに定規風の目盛り線を付与
+            if (baseInterval === 1000) {
+                ctx.strokeStyle = `rgba(${GRID_CONFIG.color}, ${GRID_CONFIG.tickLineOpacity})`;
+                for (let m = 100; m < 1000; m += 100) {
+                    const tickLng = lng + (m * lngPerMeter);
+                    if (tickLng > northEast.lng) break;
+                    
+                    const tickPoint = map.latLngToContainerPoint([southWest.lat, tickLng]);
+                    const tickLength = (m === 500) ? 12 : 6; // 500mは少し長く、他は短く
 
-    map.on('move', drawDynamicGrid);
-    map.on('zoomend', drawDynamicGrid);
-
-
-    // --- MGRS解析システム ---
-    const tacticalMarkers = { pos: null, op1: null, op2: null, target: null };
-
-    function convertMGRSToLatLng(zone, digits) {
-        if (!zone || !digits) return null;
-        let cleanZone = zone.trim().toUpperCase().replace(/\s+/g, '');
-        let cleanDigits = digits.trim().replace(/\s+/g, '');
-        if (!cleanZone || !cleanDigits) return null;
-
-        if (cleanZone === '54TYP') cleanZone = '54TYN';
-
-        try {
-            let fullMGRS = cleanZone + cleanDigits;
-            const point = mgrs.toPoint(fullMGRS);
-            return [point[1], point[0]];
-        } catch (error) { return null; }
-    }
-
-    function processRegistration() {
-        const zoneInput = document.getElementById('mgrs_zone').value.trim();
-        const posVal = document.getElementById('mgrs_pos').value.trim();
-        const op1Val = document.getElementById('mgrs_op1').value.trim();
-        const op2Val = document.getElementById('mgrs_op2').value.trim();
-        const tgVal = document.getElementById('mgrs_target').value.trim();
-
-        if (!zoneInput) { alert("グリッド指定を入力してください。"); return; }
-        let internalZone = zoneInput.toUpperCase();
-        if (internalZone === '54TYP') internalZone = '54TYN';
-
-        const coords = {
-            pos: convertMGRSToLatLng(internalZone, posVal),
-            op1: convertMGRSToLatLng(internalZone, op1Val),
-            op2: convertMGRSToLatLng(internalZone, op2Val),
-            target: convertMGRSToLatLng(internalZone, tgVal)
-        };
-
-        let registeredCount = 0;
-        const bounds = [];
-        const configs = [
-            { key: 'pos', name: '陣地', color: '#ff9f43' },
-            { key: 'op1', name: '第1観測所 [OP1]', color: '#54a0ff' },
-            { key: 'op2', name: '第2観測所 [OP2]', color: '#00cec9' },
-            { key: 'target', name: '目標 [TG]', color: '#ff6b6b' }
-        ];
-
-        configs.forEach(cfg => {
-            const latlng = coords[cfg.key];
-            if (tacticalMarkers[cfg.key]) map.removeLayer(tacticalMarkers[cfg.key]);
-            if (latlng) {
-                tacticalMarkers[cfg.key] = L.circleMarker(latlng, {
-                    radius: 9, fillColor: cfg.color, color: '#ffffff', weight: 2.5, opacity: 1, fillOpacity: 0.85
-                }).addTo(map).bindPopup(`<b>${cfg.name}</b>`);
-                bounds.push(latlng);
-                registeredCount++;
+                    ctx.beginPath();
+                    for (let y = 0; y < canvas.height; y += 100) {
+                        ctx.moveTo(tickPoint.x, y);
+                        ctx.lineTo(tickPoint.x + tickLength, y);
+                    }
+                    ctx.stroke();
+                }
             }
-        });
+        }
 
-        if (registeredCount > 0) {
-            if (bounds.length === 1) { map.setView(bounds[0], 16); } 
-            else { map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 }); }
-            document.getElementById('info_zone').innerText = `Area: ${internalZone}`;
-            closeMenu();
-        } else {
-            alert("座標を解析できませんでした。入力値をご確認ください。");
+        // 2. 横線（緯度線）と定規目盛りの描画
+        for (let lat = startLat; lat <= northEast.lat; lat += latStep) {
+            ctx.strokeStyle = `rgba(${GRID_CONFIG.color}, ${GRID_CONFIG.mainLineOpacity})`;
+            ctx.lineWidth = 1.0;
+
+            const startPoint = map.latLngToContainerPoint([lat, southWest.lng]);
+            ctx.beginPath();
+            ctx.moveTo(0, startPoint.y);
+            ctx.lineTo(canvas.width, startPoint.y);
+            ctx.stroke();
+
+            // 1km格子の時、100mごとに定規風の目盛り線を付与
+            if (baseInterval === 1000) {
+                ctx.strokeStyle = `rgba(${GRID_CONFIG.color}, ${GRID_CONFIG.tickLineOpacity})`;
+                for (let m = 100; m < 1000; m += 100) {
+                    const tickLat = lat + (m * latPerMeter);
+                    if (tickLat > northEast.lat) break;
+
+                    const tickPoint = map.latLngToContainerPoint([tickLat, southWest.lng]);
+                    const tickLength = (m === 500) ? 12 : 6;
+
+                    ctx.beginPath();
+                    for (let x = 0; x < canvas.width; x += 100) {
+                        ctx.moveTo(x, tickPoint.y);
+                        ctx.lineTo(x, tickPoint.y - tickLength);
+                    }
+                    ctx.stroke();
+                }
+            }
         }
     }
+
+    // 地図イベントの紐付け
+    map.on('move', drawGridSystem);
+    map.on('zoomend', drawGridSystem);
 
     window.onload = () => {
         resizeCanvas();
-        changeMapLayer('off');
     };
 </script>
 </body>
