@@ -187,7 +187,7 @@
         });
     }
 
-    // --- 【超精密】UTM (Zone 54) から 緯度経度(WGS84) への高速コンバータ ---
+    // --- UTM (Zone 54) から 緯度経度(WGS84) への高速コンバータ ---
     function utmToLatLng(easting, northing, zone = 54) {
         const sa = 6378137.0;
         const sb = 6356752.314245;
@@ -218,18 +218,17 @@
         return [lat * 180.0 / Math.PI, lng * 180.0 / Math.PI];
     }
 
-    // --- UTM原点・ピクセルサイズ定義に基づき境界線を動的計算 ---
-    // TFWのメートル原点位置情報からWGS84の正確な矩形範囲（Bounds）を算出
-    const pX = 0.5; // 1ピクセルあたり0.5メートル
+    // --- UTM原点・ピクセルサイズ定義に基づき境界線を計算 ---
+    const pX = 0.5;
     const pY = 0.5;
 
     // その1 (北側) のUTM端点
-    const utm1_SW = utmToLatLng(533000, 4807400); // 左下
-    const utm1_NE = utmToLatLng(533000 + (17710 * pX), 4807400 + (12753 * pY)); // 右上
+    const utm1_SW = utmToLatLng(533000, 4807400);
+    const utm1_NE = utmToLatLng(533000 + (17710 * pX), 4807400 + (12753 * pY));
 
     // その2 (南側) のUTM端点
-    const utm2_SW = utmToLatLng(533000, 4807400 - (12753 * pY)); // 左下
-    const utm2_NE = utmToLatLng(533000 + (17710 * pX), 4807400); // 右上
+    const utm2_SW = utmToLatLng(533000, 4807400 - (12753 * pY));
+    const utm2_NE = utmToLatLng(533000 + (17710 * pX), 4807400);
 
     const customLayersConfig = [
         {
@@ -300,7 +299,8 @@
         const startLat = Math.floor(southWest.lat / latStep) * latStep;
         const startLng = Math.floor(southWest.lng / lngStep) * lngStep;
 
-        ctx.strokeStyle = 'rgba(0, 210, 211, 0.28)';
+        // グリッド線の色をシアンから不透明度を調整したオレンジ色に変更
+        ctx.strokeStyle = 'rgba(255, 159, 67, 0.4)'; 
         ctx.lineWidth = 1.0;
 
         for (let lng = startLng; lng <= northEast.lng; lng += lngStep) {
