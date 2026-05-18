@@ -1,16 +1,204 @@
-// ライブラリのインポート（npmの場合。CDNの場合は window.mgrs が自動生成されます）
-import mgrs from 'mgrs';
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>81mm迫撃砲 弾着展開図</title>
+    <style>
+        /* 全体スタイリング（ダークモード・操作誤り防止） */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+        body {
+            background-color: #121212;
+            color: #00FF66;
+            font-family: monospace;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
 
-navigator.geolocation.getCurrentPosition(
-    (position) => {
-        const { latitude, longitude } = position.coords;
+        /* ヘッダー・設定エリア */
+        header {
+            background-color: #1a1a1a;
+            padding: 10px;
+            border-bottom: 2px solid #00FF66;
+            display: flex;
+            gap: 15px;
+            justify-content: space-around;
+        }
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .input-group label {
+            font-size: 11px;
+            color: #888;
+        }
+        .input-group input {
+            background-color: #000;
+            border: 1px solid #00FF66;
+            color: #00FF66;
+            padding: 6px;
+            font-size: 14px;
+            text-align: center;
+            border-radius: 4px;
+            width: 130px;
+        }
 
-        // 変換（引数：[経度, 精度]、第2引数は精度レベル。5 = 1m四方指定）
-        const mgrsCoord = mgrs.forward([longitude, latitude], 5);
+        /* 100mグリッド・コンテナ */
+        .grid-container {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 10px;
+            position: relative;
+        }
         
-        console.log("MGRS座標:", mgrsCoord); 
-        // 出力例: "54UWV1234567890" (15桁の文字列)
-    },
-    (error) => console.error(error),
-    { enableHighAccuracy: true }
-);
+        /* 100m四方グリッド本体 */
+        .grid-board {
+            width: 90vw;
+            height: 90vw;
+            max-width: 450px;
+            max-height: 450px;
+            border: 2px solid #00FF66;
+            display: grid;
+            grid-template-columns: repeat(10, 1fr);
+            grid-template-rows: repeat(10, 1fr);
+            position: relative;
+            background-color: #050505;
+        }
+
+        /* 10mマスの格子線 */
+        .grid-cell {
+            border: 1px dashed rgba(0, 255, 102, 0.15);
+            position: relative;
+        }
+
+        /* 中心レティクル（十字線） */
+        .reticle-v, .reticle-h {
+            position: absolute;
+            background-color: rgba(0, 255, 102, 0.6);
+            pointer-events: none;
+        }
+        .reticle-v {
+            left: 50%;
+            top: 0;
+            width: 2px;
+            height: 100%;
+            transform: translateX(-50%);
+        }
+        .reticle-h {
+            top: 50%;
+            left: 0;
+            height: 2px;
+            width: 100%;
+            transform: translateY(-50%);
+        }
+
+        /* 弾着点プロット（仮配置用） */
+        .burst-point {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background-color: #FF3333;
+            border: 2px solid #FFF;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 8px #FF3333;
+            pointer-events: none;
+        }
+
+        /* フッター・情報表示エリア */
+        footer {
+            background-color: #1a1a1a;
+            border-top: 2px solid #00FF66;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .info-panel {
+            display: flex;
+            justify-content: space-between;
+            font-size: 16px;
+            background-color: #000;
+            padding: 10px;
+            border-radius: 4px;
+            border: 1px solid #333;
+        }
+        .info-val {
+            font-weight: bold;
+            color: #FFF;
+        }
+        .btn-clear {
+            background-color: #331111;
+            border: 1px solid #FF3333;
+            color: #FF3333;
+            padding: 10px;
+            font-size: 14px;
+            font-weight: bold;
+            border-radius: 4px;
+            cursor: pointer;
+            width: 100%;
+        }
+        .btn-clear:active {
+            background-color: #FF3333;
+            color: #000;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 上部設定エリア -->
+    <header>
+        <div class="input-group">
+            <label>基準点 MGRS</label>
+            <input type="text" id="base-mgrs" value="54UWV12345678" placeholder="13桁MGRS">
+        </div>
+        <div class="input-group">
+            <label>砲目方位 (ミル)</label>
+            <input type="number" id="gt-direction" value="0" min="0" max="6400" placeholder="0 - 6400">
+        </div>
+    </header>
+
+    <!-- 中央グリッドエリア -->
+    <div class="grid-container">
+        <div class="grid-board" id="grid-board">
+            <!-- 十字レティクル -->
+            <div class="reticle-v"></div>
+            <div class="reticle-h"></div>
+            
+            <!-- JSで100マス生成するが、構造確認用にCSS Gridで自動分割 -->
+            <!-- 10x10のグリッドセル（裏側でタップ判定に使用） -->
+            <script>
+                const board = document.getElementById('grid-board');
+                for (let i = 0; i < 100; i++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'grid-cell';
+                    board.appendChild(cell);
+                }
+            </script>
+            
+            <!-- テスト用の仮の弾着マーク（中心から右上にズレた位置の例） -->
+            <div class="burst-point" style="left: 70%; top: 35%;"></div>
+        </div>
+    </div>
+
+    <!-- 下部操作エリア -->
+    <footer>
+        <div class="info-panel">
+            <div>修正量: <span class="info-val" id="deviation-text">前 15m / 右 20m</span></div>
+            <div>MGRS: <span class="info-val" id="current-mgrs">--</span></div>
+        </div>
+        <button class="btn-clear">弾着履歴リセット</button>
+    </footer>
+
+</body>
+</html>
