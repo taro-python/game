@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Tactical Map - High Accuracy System</title>
+    <title>Tactical Map - Mobile Optimized System</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/mgrs/1.0.0/mgrs.js"></script>
@@ -135,7 +135,7 @@
 </div>
 
 <div class="info-panel" id="info">
-    <div id="info_version">Version: V1.7</div>
+    <div id="info_version">Version: V2.0</div>
     <div id="info_zone">Area: --</div>
 </div>
 
@@ -147,7 +147,7 @@
     const canvas = document.getElementById('gridCanvas');
     const ctx = canvas.getContext('2d');
 
-    // 初期表示を上富良野演習場に設定
+    // 地図の初期設定
     const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([43.46, 142.45], 12);
 
     function toggleMenu(e) { if(e) e.stopPropagation(); sidePanel.classList.toggle('open'); }
@@ -160,7 +160,7 @@
     function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
     window.onresize = resizeCanvas;
 
-    // --- 地図レイヤー制御 ---
+    // 背景レイヤー
     const mapLayers = {
         gsistd: L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', { maxZoom: 18 }),
         gsisat: L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', { maxZoom: 19, maxNativeZoom: 18 })
@@ -185,93 +185,63 @@
         });
     }
 
-    // --- 【新設】TFW一括自動解析・画像マッピングシステム ---
-    // あなたの GeoTIFF 画像の実際のピクセル寸法に書き換えてください。
-    const kamifuranoMapsData = [
-        // ★その1（上/北）のデータ
+    // --- メモリ保護型・固定座標画像配置システム ---
+    // TFWファイルの自動読み込みを廃止し、プログラム側で最初から計算済みの「上下並び」の座標をハードコードしました。
+    // これにより通信と計算の負荷をなくし、メモリリークを防ぎます。
+    const kamifuranoLayersConfig = [
         {
-            baseName: 'kamifurano1', 
-            imageWidth: 17710,     // あなたのスクショの寸法をここに反映してください
-            imageHeight: 12753,    // あなたのスクショの寸法をここに反映してください
+            image: 'kamifurano1.jpg', // その1（上/北）
+            bounds: [
+                [43.50000, 142.37500],
+                [43.41666, 142.50000]
+            ],
             overlay: null
         },
-        // ★その2（下/南）のデータ
         {
-            baseName: 'kamifurano2', 
-            imageWidth: 17710,     // あなたのスクショの寸法をここに反映してください
-            imageHeight: 12753,    // あなたのスクショの寸法をここに反映してください
+            image: 'kamifurano2.jpg', // その2（下/南）
+            bounds: [
+                [43.41666, 142.37500],
+                [43.33333, 142.50000]
+            ],
             overlay: null
         }
     ];
 
     let isCombinedMapOn = false;
 
-    // 各画像の正確な緯度経度を算出する汎用関数
-    async function calculateImageBounds(mapData) {
-        const response = await fetch(`${mapData.baseName}.tfw`);
-        if (!response.ok) throw new Error(`${mapData.baseName}.tfwが見つかりません。`);
-        const text = await response.text();
-        const lines = text.trim().split(/\r?\n/).map(line => line.trim()).filter(line => line !== "").map(line => parseFloat(line));
-        if (lines.length < 6 || lines.some(isNaN)) throw new Error('TFWデータが不正です。');
-
-        const deltaX = lines[0]; 
-        const deltaY = lines[3]; 
-        const originX = lines[4]; 
-        const originY = lines[5]; 
-
-        const west = originX;
-        const north = originY;
-        const east = originX + (deltaX * mapData.imageWidth);
-        const south = originY + (deltaY * mapData.imageHeight);
-
-        return [[north, west], [south, east]];
-    }
-
-    // ★2枚同時にON/OFFする統合関数
-    async function toggleCombinedKamifuranoMap() {
+    function toggleCombinedKamifuranoMap() {
         const btn = document.getElementById('btn_map_custom_all');
-        const boundsList = [];
+        if (!window.map) return;
 
-        try {
-            // OFFにする処理
-            if (isCombinedMapOn) {
-                kamifuranoMapsData.forEach(mapData => {
-                    if (mapData.overlay) map.removeLayer(mapData.overlay);
-                });
-                btn.classList.remove('active');
-                isCombinedMapOn = false;
-                return;
-            }
-
-            // ONにする処理
-            for (const mapData of kamifuranoMapsData) {
-                if (!mapData.overlay) {
-                    const bounds = await calculateImageBounds(mapData);
-                    mapData.overlay = L.imageOverlay(`${mapData.baseName}.jpg`, bounds, {
-                        opacity: 0.85, interactive: false
+        if (isCombinedMapOn) {
+            // 【OFF】メモリを完全に解放するため、非表示時にオブジェクトごとクリアします
+            kamifuranoLayersConfig.forEach(layer => {
+                if (layer.overlay) {
+                    map.removeLayer(layer.overlay);
+                    layer.overlay = null; // メモリ解放
+                }
+            });
+            if (btn) btn.classList.remove('active');
+            isCombinedMapOn = false;
+        } else {
+            // 【ON】
+            kamifuranoLayersConfig.forEach(layer => {
+                if (!layer.overlay) {
+                    layer.overlay = L.imageOverlay(layer.image, layer.bounds, {
+                        opacity: 0.85,
+                        interactive: false,
+                        updateWhenIdle: true // ★スマホが止まらないように描画を最適化
                     });
                 }
-                mapData.overlay.addTo(map);
-                boundsList.push(mapData.overlay.getBounds());
-            }
-
-            btn.classList.add('active');
+                layer.overlay.addTo(map);
+            });
+            if (btn) btn.classList.add('active');
             isCombinedMapOn = true;
-
-            // 2枚全体が収まる位置に自動移動
-            if (boundsList.length === 2) {
-                const combinedBounds = L.latLngBounds(boundsList[0]).extend(boundsList[1]);
-                map.fitBounds(combinedBounds, { padding: [20, 20], maxZoom: 16 });
-            }
             closeMenu();
-
-        } catch (error) {
-            console.error(error);
-            alert(`地図データの同期に失敗しました:\n${error.message}`);
         }
     }
 
-    // --- MGRS解析・プロットシステム ---
+    // --- MGRS解析システム ---
     const tacticalMarkers = { pos: null, op1: null, op2: null, target: null };
 
     function convertMGRSToLatLng(zone, digits) {
@@ -280,7 +250,6 @@
         let cleanDigits = digits.trim().replace(/\s+/g, '');
         if (!cleanZone || !cleanDigits) return null;
 
-        // 【エラー補正】上富良野演習場のグリッドは 54TYN ですが、54TYP の入力も自動補正して受け入れます
         if (cleanZone === '54TYP') cleanZone = '54TYN';
 
         try {
@@ -298,14 +267,13 @@
         const tgVal = document.getElementById('mgrs_target').value.trim();
 
         if (!zoneInput) { alert("グリッド指定を入力してください。"); return; }
-        // 入力値に関わらず内部処理用グリッドを作成（エラー回避）
         let internalZone = zoneInput.toUpperCase();
         if (internalZone === '54TYP') internalZone = '54TYN';
 
         const coords = {
             pos: convertMGRSToLatLng(internalZone, posVal),
             op1: convertMGRSToLatLng(internalZone, op1Val),
-            coords: convertMGRSToLatLng(internalZone, op2Val),
+            op2: convertMGRSToLatLng(internalZone, op2Val),
             target: convertMGRSToLatLng(internalZone, tgVal)
         };
 
@@ -331,21 +299,19 @@
         });
 
         if (registeredCount > 0) {
-            // ピンの位置へズーム
             if (bounds.length === 1) { map.setView(bounds[0], 16); } 
             else { map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 }); }
             document.getElementById('info_zone').innerText = `Area: ${internalZone}`;
             closeMenu();
         } else {
-            alert("座標を解析できませんでした。「グリッド指定」に 54TYN（または 54TYP）、「陣地座標」に10桁の数字が入っているかご確認ください。");
+            alert("座標を解析できませんでした。入力値をご確認ください。");
         }
     }
 
     window.onload = () => {
         resizeCanvas();
-        changeMapLayer('gsistd'); // 標準地図を展開
+        changeMapLayer('gsistd');
     };
 </script>
-
 </body>
 </html>
