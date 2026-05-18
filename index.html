@@ -3,11 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Tactical Map - High Accuracy System</title>
+    <title>Tactical Map - Custom Image TFW System</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    
-    <!-- ★世界標準のMGRS超高精度変換ライブラリを組み込み -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/mgrs/1.0.0/mgrs.js"></script>
 
     <style>
@@ -63,11 +61,13 @@
             border-radius: 6px; font-size: 1em; font-weight: bold; cursor: pointer; margin-top: 10px;
         }
 
-        .map-selector { display: flex; gap: 6px; margin-top: 8px; }
+        /* 地図切り替え用スタイル */
+        .map-selector { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+        .map-btn-row { display: flex; gap: 6px; }
         .btn-map {
             flex: 1; padding: 12px 4px; background: #2c3e50; border: 1px solid #34495e;
             color: #bdc3c7; font-size: 0.85em; font-weight: bold; border-radius: 6px; cursor: pointer;
-            transition: all 0.2s;
+            transition: all 0.2s; text-align: center;
         }
         .btn-map.active { background: #00d2d3; color: #111; border-color: #00d2d3; box-shadow: 0 0 10px rgba(0,210,211,0.4); }
 
@@ -93,25 +93,24 @@
             <div class="menu-inner-padding">
                 <div class="input-group">
                     <label style="color:#00d2d3;">■ グリッド指定</label>
-                    <input type="text" id="mgrs_zone" placeholder="例: 54TYP" value="">
+                    <input type="text" id="mgrs_zone" placeholder="例: 54TYN" value="">
                 </div>
                 <div class="input-group">
                     <label style="color:#ff9f43;">▼ 陣地座標</label>
-                    <input type="text" id="mgrs_pos" placeholder="例: 0390580872" value="">
+                    <input type="text" id="mgrs_pos" placeholder="例: 1234567890" value="">
                 </div>
                 <div class="input-group">
                     <label style="color:#54a0ff;">▼ 第1観測座標 [OP1]</label>
-                    <input type="text" id="mgrs_op1" placeholder="例: 0400081000">
+                    <input type="text" id="mgrs_op1" placeholder="例: 1234567890">
                 </div>
                 <div class="input-group">
                     <label style="color:#00cec9;">▼ 第2観測座標 [OP2]</label>
-                    <input type="text" id="mgrs_op2" placeholder="例: 0410082000">
+                    <input type="text" id="mgrs_op2" placeholder="例: 1234567890">
                 </div>
                 <div class="input-group">
                     <label style="color:#ff6b6b;">▼ 目標座標 [TG]</label>
-                    <input type="text" id="mgrs_target" placeholder="例: 0500085000">
+                    <input type="text" id="mgrs_target" placeholder="例: 1234567890">
                 </div>
-                <!-- ★新設プログラムの関数を実行するように紐付け -->
                 <button class="btn-submit" onclick="processRegistration()">座標をマップに反映</button>
             </div>
         </div>
@@ -123,9 +122,14 @@
             <div class="menu-inner-padding">
                 <label style="font-size:0.85em; font-weight:bold; color:#fff;">■ 背景地図切り替え</label>
                 <div class="map-selector">
-                    <button class="btn-map" id="btn_map_gsistd" onclick="changeMapLayer('gsistd')">陸自地図</button>
-                    <button class="btn-map" id="btn_map_gsisat" onclick="changeMapLayer('gsisat')">航空写真</button>
-                    <button class="btn-map" id="btn_map_off" onclick="changeMapLayer('off')">オフ</button>
+                    <div class="map-btn-row">
+                        <button class="btn-map" id="btn_map_gsistd" onclick="changeMapLayer('gsistd')">陸自地図</button>
+                        <button class="btn-map" id="btn_map_gsisat" onclick="changeMapLayer('gsisat')">航空写真</button>
+                        <button class="btn-map" id="btn_map_off" onclick="changeMapLayer('off')">オフ</button>
+                    </div>
+                    
+                    <label style="font-size:0.85em; font-weight:bold; color:#00d2d3; margin-top:12px; display:block;">■ 自作画像レイヤー</label>
+                    <button class="btn-map" id="btn_map_custom_tfw" onclick="toggleTfwMap()">上富良野 (TFW自動配置) ON/OFF</button>
                 </div>
             </div>
         </div>
@@ -134,7 +138,7 @@
 </div>
 
 <div class="info-panel" id="info">
-    <div id="info_version">Version: V1.2</div>
+    <div id="info_version">Version: V1.5</div>
     <div id="info_zone">Area: --</div>
 </div>
 
@@ -142,24 +146,21 @@
 <canvas id="gridCanvas"></canvas>
 
 <script>
+    // --- 1. 基本システム設定 ---
     const sidePanel = document.getElementById('sidePanel');
     const canvas = document.getElementById('gridCanvas');
     const ctx = canvas.getContext('2d');
 
-    const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([36.0, 138.0], 5);
+    // 初期位置は上富良野演習場付近に設定
+    const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([43.46, 142.45], 12);
 
+    // --- 2. メニュー制御システム ---
     function toggleMenu(e) {
         if(e) e.stopPropagation();
         sidePanel.classList.toggle('open');
     }
-
-    function closeMenu() {
-        sidePanel.classList.remove('open');
-    }
-
-    function toggleCategory(id) {
-        document.getElementById(id).classList.toggle('active');
-    }
+    function closeMenu() { sidePanel.classList.remove('open'); }
+    function toggleCategory(id) { document.getElementById(id).classList.toggle('active'); }
 
     document.getElementById('map').addEventListener('mousedown', closeMenu);
     document.getElementById('map').addEventListener('touchstart', closeMenu);
@@ -168,14 +169,164 @@
         canvas.width = window.innerWidth;
         canvas.height = window.innerHeight;
     }
-
     window.onresize = resizeCanvas;
-    window.onload = () => { resizeCanvas(); };
+
+    // --- 3. 地図レイヤー制御（旧 map-control 統合） ---
+    const mapLayers = {
+        gsistd: L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', { maxZoom: 18 }),
+        gsisat: L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', { maxZoom: 19, maxNativeZoom: 18 })
+    };
+    let activeLayerType = 'gsistd';
+
+    function changeMapLayer(type) {
+        if (mapLayers.gsistd) map.removeLayer(mapLayers.gsistd);
+        if (mapLayers.gsisat) map.removeLayer(mapLayers.gsisat);
+        const mapElement = document.getElementById('map');
+
+        if (type === 'off') {
+            mapElement.style.background = '#111';
+        } else {
+            mapElement.style.background = '#fff';
+            mapLayers[type].addTo(map);
+        }
+        activeLayerType = type;
+        ['gsistd', 'gsisat', 'off'].forEach(t => {
+            const btn = document.getElementById(`btn_map_${t}`);
+            if (btn) btn.classList.toggle('active', t === type);
+        });
+    }
+
+    // --- 4. TFW自動解析・画像マッピングシステム（旧 tfw-map-loader 統合） ---
+    const customMapConfig = {
+        baseName: 'kamifurano1', // ファイル名（拡張子なし）
+        imageWidth: 2000,        // ★実際のJPG画像の「横ピクセル数」を入力
+        imageHeight: 2000        // ★実際のJPG画像の「縦ピクセル数」を入力
+    };
+
+    let customImageOverlay = null;
+    let isCustomMapOn = false;
+
+    async function loadTfwAndCreateOverlay() {
+        try {
+            const response = await fetch(`${customMapConfig.baseName}.tfw`);
+            if (!response.ok) throw new Error('TFWファイルが見つかりません。');
+            const text = await response.text();
+            
+            const lines = text.trim().split(/\r?\n/).map(line => parseFloat(line.trim()));
+            if (lines.length < 6 || lines.some(isNaN)) throw new Error('TFWのデータが不正です。');
+
+            const deltaX = lines[0];
+            const deltaY = lines[3];
+            const originX = lines[4];
+            const originY = lines[5];
+
+            const west = originX;
+            const north = originY;
+            const east = originX + (deltaX * customMapConfig.imageWidth);
+            const south = originY + (deltaY * customMapConfig.imageHeight);
+
+            const bounds = [[north, west], [south, east]];
+
+            customImageOverlay = L.imageOverlay(`${customMapConfig.baseName}.jpg`, bounds, {
+                opacity: 0.85,
+                interactive: false
+            });
+
+            return bounds;
+        } catch (error) {
+            console.error(error);
+            alert(`地図データの自動配置に失敗しました:\n${error.message}`);
+            return null;
+        }
+    }
+
+    async function toggleTfwMap() {
+        const btn = document.getElementById('btn_map_custom_tfw');
+        if (!customImageOverlay) {
+            const bounds = await loadTfwAndCreateOverlay();
+            if (!bounds) return;
+        }
+
+        if (isCustomMapOn) {
+            map.removeLayer(customImageOverlay);
+            btn.classList.remove('active');
+            isCustomMapOn = false;
+        } else {
+            customImageOverlay.addTo(map);
+            btn.classList.add('active');
+            isCustomMapOn = true;
+            map.fitBounds(customImageOverlay.getBounds());
+            closeMenu();
+        }
+    }
+
+    // --- 5. MGRS解析・プロットシステム（旧 mgrs-processor 統合） ---
+    const tacticalMarkers = { pos: null, op1: null, op2: null, target: null };
+
+    function convertMGRSToLatLng(zone, digits) {
+        if (!zone || !digits) return null;
+        let cleanZone = zone.trim().toUpperCase().replace(/\s+/g, '');
+        let cleanDigits = digits.trim().replace(/\s+/g, '');
+        if (!cleanZone || !cleanDigits) return null;
+
+        try {
+            let fullMGRS = cleanZone + cleanDigits;
+            const point = mgrs.toPoint(fullMGRS);
+            return [point[1], point[0]];
+        } catch (error) { return null; }
+    }
+
+    function processRegistration() {
+        const zone = document.getElementById('mgrs_zone').value.trim();
+        const posVal = document.getElementById('mgrs_pos').value.trim();
+        const op1Val = document.getElementById('mgrs_op1').value.trim();
+        const op2Val = document.getElementById('mgrs_op2').value.trim();
+        const tgVal = document.getElementById('mgrs_target').value.trim();
+
+        if (!zone) { alert("グリッド指定（例: 54TYN）を入力してください。"); return; }
+
+        const coords = {
+            pos: convertMGRSToLatLng(zone, posVal),
+            op1: convertMGRSToLatLng(zone, op1Val),
+            op2: convertMGRSToLatLng(zone, op2Val),
+            target: convertMGRSToLatLng(zone, tgVal)
+        };
+
+        let registeredCount = 0;
+        const bounds = [];
+        const configs = [
+            { key: 'pos', name: '陣地', color: '#ff9f43' },
+            { key: 'op1', name: '第1観測所 [OP1]', color: '#54a0ff' },
+            { key: 'op2', name: '第2観測所 [OP2]', color: '#00cec9' },
+            { key: 'target', name: '目標 [TG]', color: '#ff6b6b' }
+        ];
+
+        configs.forEach(cfg => {
+            const latlng = coords[cfg.key];
+            if (tacticalMarkers[cfg.key]) map.removeLayer(tacticalMarkers[cfg.key]);
+            if (latlng) {
+                tacticalMarkers[cfg.key] = L.circleMarker(latlng, {
+                    radius: 9, fillColor: cfg.color, color: '#ffffff', weight: 2.5, opacity: 1, fillOpacity: 0.85
+                }).addTo(map).bindPopup(`<b>${cfg.name}</b>`);
+                bounds.push(latlng);
+                registeredCount++;
+            }
+        });
+
+        if (registeredCount > 0) {
+            if (bounds.length === 1) { map.setView(bounds[0], 16); } 
+            else { map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 }); }
+            document.getElementById('info_zone').innerText = `Area: ${zone.toUpperCase()}`;
+            closeMenu();
+        } else {
+            alert("座標を解析できませんでした。入力数値をご確認ください。");
+        }
+    }
+
+    window.onload = () => {
+        resizeCanvas();
+        changeMapLayer('gsistd'); // 標準で陸自地図を展開
+    };
 </script>
-
-<!-- 肉付け用の別プログラム群を紐付け -->
-<script src="map-control.js"></script>
-<script src="mgrs-processor.js"></script>
-
 </body>
 </html>
