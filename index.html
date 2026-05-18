@@ -3,197 +3,286 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MGRS グリッドデータ・シミュレーター</title>
+  <title>MGRS メーターグリッド・キャンバス</title>
   
   <script src="https://cdnjs.cloudflare.com/ajax/libs/usng.js/0.1.0/usng.js"></script>
 
   <style>
-    :root {
-      /* 1メートルあたりのピクセル数（手書きの1km枠を画面に適度なサイズで収めるため、1m = 0.6px に設定） */
-      --px-per-meter: 0.6; 
-    }
-
     body, html {
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100%;
-      background-color: #1e1e24; /* 暗めの背景でグリッドを見やすく */
+      background-color: #1a1a1e;
       color: #ffffff;
       font-family: 'Courier New', Courier, monospace;
       overflow: hidden;
-      display: flex;
-      flex-direction: column;
+      user-select: none;
     }
 
-    /* 上部の情報表示パネル */
+    /* 上部MGRSデータパネル */
     #info-panel {
-      background: rgba(30, 30, 30, 0.85);
-      padding: 15px 20px;
-      border-bottom: 2px solid #333;
-      z-index: 10;
-      box-shadow: 0 4px 20px rgba(0,0,0,0.5);
-    }
-
-    h1 {
-      margin: 0 0 10px 0;
-      font-size: 18px;
-      letter-spacing: 1px;
-      color: #4caf50;
-    }
-
-    .data-row {
-      display: flex;
-      gap: 30px;
-      font-size: 14px;
-    }
-
-    .data-val {
-      color: #00e5ff;
-      font-weight: bold;
-    }
-
-    /* グリッドを描画するキャンバスエリア */
-    #canvas-container {
-      flex: 1;
-      position: relative;
-      cursor: crosshair;
-    }
-
-    /* 1km四方の動的グリッド枠 */
-    .mgrs-1km-square {
       position: absolute;
-      /* 1000m × 縮尺 */
-      width: calc(1000 * var(--px-per-meter) * 1px);
-      height: calc(1000 * var(--px-per-meter) * 1px);
-      border: 3px solid #00e5ff;
+      top: 0;
+      left: 0;
+      width: 100%;
+      background: rgba(26, 26, 30, 0.9);
+      padding: 12px 20px;
       box-sizing: border-box;
-      
-      /* 背景に100m（細線）と500m（太線）の目盛りをCSSグラデーションで表現 */
-      background-image: 
-        linear-gradient(to right, rgba(0, 229, 255, 0.4) 2px, transparent 2px),
-        linear-gradient(to bottom, rgba(0, 229, 255, 0.4) 2px, transparent 2px),
-        linear-gradient(to right, rgba(255, 255, 255, 0.1) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(255, 255, 255, 0.1) 1px, transparent 1px);
-      
-      background-size: 
-        calc(500 * var(--px-per-meter) * 1px) calc(500 * var(--px-per-meter) * 1px),
-        calc(500 * var(--px-per-meter) * 1px) calc(500 * var(--px-per-meter) * 1px),
-        calc(100 * var(--px-per-meter) * 1px) calc(100 * var(--px-per-meter) * 1px),
-        calc(100 * var(--px-per-meter) * 1px) calc(100 * var(--px-per-meter) * 1px);
-      
-      background-position: -1px -1px;
+      border-bottom: 1px solid #333;
+      z-index: 10;
     }
+    .data-container {
+      display: flex;
+      gap: 25px;
+      font-size: 13px;
+      flex-wrap: wrap;
+    }
+    .data-val { color: #00e5ff; font-weight: bold; }
 
-    /* マウス位置を追従する十字カーソル線 */
-    #reticle-x, #reticle-y {
+    /* 操作ガイダンス */
+    #guide {
       position: absolute;
-      background-color: rgba(255, 235, 59, 0.6);
+      bottom: 15px;
+      left: 15px;
+      background: rgba(0,0,0,0.5);
+      padding: 8px 12px;
+      border-radius: 4px;
+      font-size: 11px;
+      color: #aaa;
+      z-index: 10;
       pointer-events: none;
     }
-    #reticle-x { width: 100%; height: 1px; left: 0; }
-    #reticle-y { width: 1px; height: 100%; top: 0; }
+
+    /* 無限キャンバス（ドラッグ対象） */
+    #canvas {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+    #canvas:active { cursor: grabbing; }
+
+    /* 1kmグリッドのコンテナ（JSで座標とスケールを制御） */
+    .grid-1km {
+      position: absolute;
+      width: 1000px;  /* 仮想空間上で1m = 1pxとして定義 */
+      height: 1000px;
+      border: 2px solid #ffffff;
+      box-sizing: border-box;
+      transform-origin: top left;
+    }
+
+    /* 内部の十字架（500mセンターライン） */
+    .center-cross-x, .center-cross-y {
+      position: absolute;
+      background: rgba(255, 255, 255, 0.15);
+    }
+    .center-cross-x { top: 500px; left: 0; width: 1000px; height: 1px; }
+    .center-cross-y { left: 500px; top: 0; width: 1px; height: 1000px; }
+
+    /* --- 線上の目盛り（Tick）デザイン --- */
+    .tick {
+      position: absolute;
+      background-color: #ffffff;
+    }
+    /* 100m目盛り（小さい線） */
+    .tick.m100-x { width: 1px; height: 8px; top: 0; }
+    .tick.m100-x-bottom { width: 1px; height: 8px; bottom: 0; }
+    .tick.m100-y { height: 1px; width: 8px; left: 0; }
+    .tick.m100-y-right { height: 1px; width: 8px; right: 0; }
+
+    /* 500m目盛り（長い線・太い線） */
+    .tick.m500-x { width: 2px; height: 20px; top: 0; background-color: #00e5ff; }
+    .tick.m500-x-bottom { width: 2px; height: 20px; bottom: 0; background-color: #00e5ff; }
+    .tick.m500-y { height: 2px; width: 20px; left: 0; background-color: #00e5ff; }
+    .tick.m500-y-right { height: 2px; width: 20px; right: 0; background-color: #00e5ff; }
+
+    /* 線上の目盛り文字（500mや100mの数値） */
+    .tick-label {
+      position: absolute;
+      font-size: 10px;
+      color: #aaa;
+      transform: translate(-50%, -50%);
+    }
 
   </style>
 </head>
 <body>
 
   <div id="info-panel">
-    <h1>MGRS GRID DATA STREAM</h1>
-    <div class="data-row">
-      <div>GZD (ゾーン): <span id="val-gzd" class="data-val">-</span></div>
-      <div>100km ID: <span id="val-id" class="data-val">-</span></div>
-      <div>Easting (東西座標): <span id="val-east" class="data-val">-</span></div>
-      <div>Northing (南北座標): <span id="val-north" class="data-val">-</span></div>
-    </div>
-    <div class="data-row" style="margin-top: 5px;">
-      <div>フルMGRSコード: <span id="val-full" class="data-val" style="color: #ffeb3b;">-</span></div>
+    <div class="data-container">
+      <div>MGRS CODE: <span id="mgrs-full" class="data-val" style="color:#ffeb3b;">-</span></div>
+      <div>ZONE: <span id="mgrs-zone" class="data-val">-</span></div>
+      <div>100km ID: <span id="mgrs-id" class="data-val">-</span></div>
+      <div>X(East): <span id="mgrs-e" class="data-val">-</span></div>
+      <div>Y(North): <span id="mgrs-n" class="data-val">-</span></div>
+      <div>ZOOM: <span id="current-zoom" class="data-val">-</span></div>
     </div>
   </div>
 
-  <div id="canvas-container">
-    <div class="mgrs-1km-square" id="grid-square"></div>
-    
-    <div id="reticle-x"></div>
-    <div id="reticle-y"></div>
+  <div id="guide">ドラッグ: 移動 / ホイールスクロール: ズーム</div>
+
+  <div id="canvas">
+    <div id="grid-1km" class="grid-1km">
+      <div class="center-cross-x"></div>
+      <div class="center-cross-y"></div>
+    </div>
   </div>
 
   <script>
     const usngConverter = new usng.Converter();
     
-    // 東京駅周辺の緯度経度を基準原点（センター）としてシミュレート
+    // 東京付近を擬似基準座標にする
     const BASE_LAT = 35.6812;
     const BASE_LNG = 139.7671;
-    
-    // 1メートルあたりの緯度・経度の変化量（簡易計算用）
     const METERS_PER_LAT = 111320;
     const METERS_PER_LNG = 111320 * Math.cos(BASE_LAT * Math.PI / 180);
 
-    const container = document.getElementById('canvas-container');
-    const gridSquare = document.getElementById('grid-square');
-    const reticleX = document.getElementById('reticle-x');
-    const reticleY = document.getElementById('reticle-y');
+    // キャンバス・グリッドの要素取得
+    const canvas = document.getElementById('canvas');
+    const grid = document.getElementById('grid-1km');
 
-    // 画面サイズ取得と1kmグリッドの中央配置
-    const pxPerMeter = 0.6; 
-    const gridPxSize = 1000 * pxPerMeter; // 600px
+    // 変倍・位置管理のステート（初期状態: 1m = 0.6px相当のスケール）
+    let scale = 0.6;
+    let panX = (window.innerWidth - 1000 * scale) / 2;
+    let panY = (window.innerHeight - 1000 * scale) / 2;
 
-    function initLayout() {
-      const cWidth = container.clientWidth;
-      const cHeight = container.clientHeight;
-      
-      // グリッドをコンテナの真ん中に配置
-      gridSquare.style.left = `${(cWidth - gridPxSize) / 2}px`;
-      gridSquare.style.top = `${(cHeight - gridPxSize) / 2}px`;
+    let isDragging = false;
+    let startX, startY;
+
+    // --- 1. 線上の目盛り（手書きイメージの完全再現）を生成 ---
+    function createGridTicks() {
+      // 100m〜900mまでの目盛りを外周の線上に打つ
+      for (let m = 100; m < 1000; m += 100) {
+        const is500 = (m === 500);
+        const typeClass = is500 ? 'm500' : 'm100';
+
+        // 上下の水平線上の目盛り (X方向)
+        createTick(`${typeClass}-x`, m, 0);
+        createTick(`${typeClass}-x-bottom`, m, 1000);
+        
+        // 左右の垂直線上の目盛り (Y方向)
+        createTick(`${typeClass}-y`, 0, m);
+        createTick(`${typeClass}-y-right`, 1000, m);
+
+        // 500m地点には線の上に分かりやすく文字ラベルを配置
+        if (is500) {
+          createLabel("500m", m, -15);
+          createLabel("500m", -25, m);
+        }
+        // 100m地点にも小さくラベルを配置
+        if (m === 100) {
+          createLabel("100m", m, -15);
+        }
+      }
     }
 
-    window.addEventListener('resize', initLayout);
-    initLayout();
+    function createTick(className, left, top) {
+      const t = document.createElement('div');
+      t.className = `tick ${className}`;
+      t.style.left = `${left}px`;
+      t.style.top = `${top}px`;
+      // 500mの太線時は位置を少し補正して中央に
+      if(className.includes('m500-x')) t.style.transform = 'translateX(-1px)';
+      if(className.includes('m500-y')) t.style.transform = 'translateY(-1px)';
+      grid.appendChild(t);
+    }
 
-    // マウスが動いた時の処理（MGRSデータの計算と反映）
-    container.addEventListener('mousemove', (e) => {
-      const rect = gridSquare.getBoundingClientRect();
-      
-      // 1kmグリッドの左上角からのマウスピクセル距離を計算
-      const mouseXFromGridLeft = e.clientX - rect.left;
-      const mouseYFromGridTop = e.clientY - rect.top;
+    function createLabel(text, left, top) {
+      const l = document.createElement('div');
+      l.className = 'tick-label';
+      l.innerText = text;
+      l.style.left = `${left}px`;
+      l.style.top = `${top}px`;
+      grid.appendChild(l);
+    }
 
-      // ピクセルをメートル（m）に逆換算 (0m 〜 1000m)
-      const meterX = Math.max(0, Math.min(1000, mouseXFromGridLeft / pxPerMeter));
-      const meterY = Math.max(0, Math.min(1000, (gridPxSize - mouseYFromGridTop) / pxPerMeter)); // Y軸は下がプラスなので反転
+    // 初期目盛り生成
+    createGridTicks();
 
-      // 基準点から何メートル離れているかで、動的に現在の緯度経度を疑似計算
-      // 1kmグリッドの左下を起点としてマッピング
-      const currentLat = BASE_LAT + ((meterY - 500) / METERS_PER_LAT);
-      const currentLng = BASE_LNG + ((meterX - 500) / METERS_PER_LNG);
+    // --- 2. ドラッグ＆ズーム更新処理 ---
+    function updateTransform() {
+      grid.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+      document.getElementById('current-zoom').innerText = `${Math.round(scale * 100)}%`;
+    }
+    updateTransform();
 
-      try {
-        // 緯度経度からMGRSコード（精度5 = 1m単位精度の15文字）を取得
-        // 例: "54SUE8364580252"
-        const mgrsStr = usngConverter.LLtoUSNG(currentLat, currentLng, 5);
+    // マウスドラッグ移動
+    canvas.addEventListener('mousedown', (e) => {
+      isDragging = true;
+      startX = e.clientX - panX;
+      startY = e.clientY - panY;
+    });
 
-        // MGRSの各コンポーネントを分解抽出
-        // 54S (GZD) / UE (100km平方ID) / 5桁（東） / 5桁（北）
-        const matches = mgrsStr.match(/^(\d+[A-Z])([A-Z]{2})(\d{5})(\d{5})$/);
-        
-        if (matches) {
-          document.getElementById('val-gzd').innerText = matches[1];
-          document.getElementById('val-id').innerText = matches[2];
-          
-          // 手書き図のように「100m単位（上3桁）」や「メートル単位」がわかるようハイライト
-          document.getElementById('val-east').innerText = `${matches[3].substring(0,3)}00m (${matches[3]}m)`;
-          document.getElementById('val-north').innerText = `${matches[4].substring(0,3)}00m (${matches[4]}m)`;
-          
-          document.getElementById('val-full').innerText = `${matches[1]} ${matches[2]} ${matches[3]} ${matches[4]}`;
-        }
-      } catch (err) {
-        // エリア外エラーハンドリング
+    window.addEventListener('mousemove', (e) => {
+      if (isDragging) {
+        panX = e.clientX - startX;
+        panY = e.clientY - startY;
+        updateTransform();
+      }
+      calculateMGRS(e.clientX, e.clientY);
+    });
+
+    window.addEventListener('mouseup', () => { isDragging = false; });
+
+    // ホイールズーム（マウスカーソルの位置を中心に拡大縮小）
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const zoomIntensity = 0.1;
+      const mouseX = e.clientX;
+      const mouseY = e.clientY;
+
+      // ズーム前のマウス下の仮想空間座標を逆算
+      const xs = (mouseX - panX) / scale;
+      const ys = (mouseY - panY) / scale;
+
+      // スケール変更（0.1倍〜10倍まで制限）
+      if (e.deltaY < 0) {
+        scale = Math.min(scale * (1 + zoomIntensity), 10);
+      } else {
+        scale = Math.max(scale * (1 - zoomIntensity), 0.1);
       }
 
-      // 照準線の位置更新
-      reticleX.style.top = `${e.clientY - container.getBoundingClientRect().top}px`;
-      reticleY.style.left = `${e.clientX}px`;
-    });
+      // ズーム後もマウス下の仮想座標が変わらないようにパン（位置）を再計算
+      panX = mouseX - xs * scale;
+      panY = mouseY * ys * scale;
+
+      updateTransform();
+      calculateMGRS(mouseX, mouseY);
+    }, { passive: false });
+
+
+    // --- 3. MGRS情報のリアルタイム計算 ---
+    function calculateMGRS(mouseX, mouseY) {
+      // 現在のマウス座標から、1kmグリッド内のメートル位置（0〜1000m）を逆算
+      const meterX = (mouseX - panX) / scale;
+      const meterY = (mouseY - panY) / scale;
+
+      // グリッドの外枠の内側にいるときだけ座標を更新
+      if (meterX >= 0 && meterX <= 1000 && meterY >= 0 && meterY <= 1000) {
+        // Y軸は数学的座標系（上がプラス）にするため反転換算
+        const realMeterY = 1000 - meterY;
+
+        // 仮想メートルから現在の緯度経度を計算
+        const currentLat = BASE_LAT + ((realMeterY - 500) / METERS_PER_LAT);
+        const currentLng = BASE_LNG + ((meterX - 500) / METERS_PER_LNG);
+
+        try {
+          // 精度5（1m単位の文字列）を取得
+          const mgrsStr = usngConverter.LLtoUSNG(currentLat, currentLng, 5);
+          const matches = mgrsStr.match(/^(\d+[A-Z])([A-Z]{2})(\d{5})(\d{5})$/);
+          
+          if (matches) {
+            document.getElementById('mgrs-zone').innerText = matches[1];
+            document.getElementById('mgrs-id').innerText = matches[2];
+            document.getElementById('mgrs-e').innerText = matches[3];
+            document.getElementById('mgrs-n').innerText = matches[4];
+            document.getElementById('mgrs-full').innerText = `${matches[1]} ${matches[2]} ${matches[3]} ${matches[4]}`;
+          }
+        } catch (err) {}
+      }
+    }
   </script>
 </body>
 </html>
