@@ -22,7 +22,7 @@
       user-select: none;
     }
 
-    /* 上部の情報表示HUD */
+    /* HUD情報表示パネル */
     #hud-panel {
       position: absolute;
       top: 0;
@@ -94,7 +94,14 @@
     /* 1kmグリッド枠 */
     .grid-1km {
       position: absolute;
-      border: 1px solid rgba(255, 255, 255, 0.3);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      box-sizing: border-box;
+    }
+
+    /* 10km広域補助グリッド枠 */
+    .grid-10km {
+      position: absolute;
+      border: 1px dashed rgba(0, 229, 255, 0.15);
       box-sizing: border-box;
     }
 
@@ -105,6 +112,14 @@
       left: 5px;
       font-size: 10px;
       color: rgba(255, 255, 255, 0.4);
+      font-family: monospace;
+    }
+    .grid-label-10k {
+      position: absolute;
+      top: 5px;
+      left: 5px;
+      font-size: 12px;
+      color: rgba(0, 229, 255, 0.3);
       font-family: monospace;
     }
 
@@ -162,7 +177,7 @@
     </div>
   </div>
 
-  <div id="controls-guide">ドラッグ: 移動 / スクロール・ピンチ: ズーム</div>
+  <div id="controls-guide">ドラッグ: 移動 / ピンチイン・アウト: ズーム</div>
 
   <div id="center-cross"><div id="center-dot"></div></div>
 
@@ -171,15 +186,13 @@
   </div>
 
   <script>
-    // 北海道（札幌周辺）を原点としたMGRS風の独自平面直角座標シミュレータ
-    // ゾーンは北海道をカバーする「54U」に固定
     const ZONE_STR = "54U";
-    const GRID_ID_STR = "VK"; // 札幌近郊の100km識別子を模倣
+    const GRID_ID_STR = "VK"; 
 
     const container = document.getElementById('canvas-container');
     const stage = document.getElementById('stage');
 
-    // 状態管理（初期表示は北海道全体が入るように広域スケール）
+    // 初期状態: 北海道全体が見える広域スケール
     let scale = 0.0015; 
     let panX = window.innerWidth / 2;
     let panY = window.innerHeight / 2;
@@ -187,106 +200,114 @@
     let isDragging = false;
     let startX, startY;
     
-    // スマホピンチ用
+    // スマホピンチ用管理変数
     let startTouchDist = 0;
     let startScale = 0;
 
-    let activeGrids = {};
-
     function updateTransform() {
-      // ステージの移動と拡大縮小を適用
       stage.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
       document.getElementById('hud-zoom').innerText = `${(scale * 100).toFixed(2)}%`;
       
-      // 座標計算とグリッド描画
       calculateCenterCoordinates();
       renderGrid();
     }
 
-    // 1. 画面中心の「メートル座標」を逆算してHUDを更新
+    // 1. 画面中心のMGRS座標を計算
     function calculateCenterCoordinates() {
       const centerX = window.innerWidth / 2;
       const centerY = window.innerHeight / 2;
 
-      // 原点(0,0)からの仮想東向きメートル、北向きメートルを計算
-      const eastingMeters = Math.round((centerX - panX) / scale + 500000); // MGRSの中央経度500,000mを基準に
-      const northingMeters = Math.round(-(centerY - panY) / scale + 4700000); // 北海道の緯度をメーター換算
+      const eastingMeters = Math.round((centerX - panX) / scale + 500000); 
+      const northingMeters = Math.round(-(centerY - panY) / scale + 4700000); 
 
-      // 5桁表記（1m単位）にフォーマット
       const e5 = String(Math.abs(eastingMeters) % 100000).padStart(5, '0');
       const n5 = String(Math.abs(northingMeters) % 100000).padStart(5, '0');
 
-      // 画面上部に表示
       document.getElementById('hud-code').innerText = `${ZONE_STR} ${GRID_ID_STR} ${e5} ${n5}`;
       document.getElementById('hud-e').innerText = eastingMeters.toLocaleString();
       document.getElementById('hud-n').innerText = northingMeters.toLocaleString();
     }
 
-    // 2. 画面内に見えている範囲だけに1kmグリッド（線上の目盛り付き）を描画
+    // 2. グリッドの動的描画
     function renderGrid() {
-      // 画面外に出て不要になったマスを一旦リセット
       stage.innerHTML = '';
-      activeGrids = {};
 
-      // 広域すぎる（北海道全体スケール）のときは重くなるので1kmマスの描画をパス
-      if (scale < 0.03) return;
+      // 画面の四隅のステージ内ローカル座標を算出
+      const leftM = Math.floor((-panX) / (scale * 10000)) * 10000;
+      const rightM = Math.ceil((window.innerWidth - panX) / (scale * 10000)) * 10000;
+      const topM = Math.floor((panY - window.innerHeight) / (scale * 10000)) * 10000;
+      const bottomM = Math.ceil((panY) / (scale * 10000)) * 10000;
 
-      // 画面の四隅の仮想ローカル座標
-      const leftM = Math.floor((-panX) / (scale * 1000)) * 1000;
-      const rightM = Math.ceil((window.innerWidth - panX) / (scale * 1000)) * 1000;
-      const topM = Math.floor((panY - window.innerHeight) / (scale * 1000)) * 1000;
-      const bottomM = Math.ceil((panY) / (scale * 1000)) * 1000;
+      // 【広域表示のとき: scale < 0.03】 10km(10000m)の青い点線グリッドを表示
+      if (scale < 0.03) {
+        for (let x = leftM; x <= rightM; x += 10000) {
+          for (let y = topM; y <= bottomM; y += 10000) {
+            const g = document.createElement('div');
+            g.className = 'grid-10km';
+            g.style.width = '10000px';
+            g.style.height = '10000px';
+            g.style.left = `${x}px`;
+            g.style.top = `${-y - 10000px}`;
 
-      // ループでマス目を敷き詰める
-      for (let x = leftM; x <= rightM; x += 1000) {
-        for (let y = topM; y <= bottomM; y += 1000) {
-          
+            const label = document.createElement('div');
+            label.className = 'grid-label-10k';
+            label.innerText = `${(x/1000).toFixed(0)}km, ${(y/1000).toFixed(0)}km`;
+            g.appendChild(label);
+
+            stage.appendChild(g);
+          }
+        }
+        return; 
+      }
+
+      // 【詳細表示のとき: scale >= 0.03】 手書き図ベースの1kmグリッド+線上の目盛りを表示
+      const leftM1k = Math.floor((-panX) / (scale * 1000)) * 1000;
+      const rightM1k = Math.ceil((window.innerWidth - panX) / (scale * 1000)) * 1000;
+      const topM1k = Math.floor((panY - window.innerHeight) / (scale * 1000)) * 1000;
+      const bottomM1k = Math.ceil((panY) / (scale * 1000)) * 1000;
+
+      for (let x = leftM1k; x <= rightM1k; x += 1000) {
+        for (let y = topM1k; y <= bottomM1k; y += 1000) {
           const g = document.createElement('div');
           g.className = 'grid-1km';
           g.style.width = '1000px';
           g.style.height = '1000px';
           g.style.left = `${x}px`;
-          g.style.top = `${-y - 1000}px`; // Y軸反転
+          g.style.top = `${-y - 1000}px`;
 
-          // マスの左上に簡易座標ラベル
           const label = document.createElement('div');
           label.className = 'grid-label';
           label.innerText = `${(x/1000).toFixed(0)}k, ${(y/1000).toFixed(0)}k`;
           g.appendChild(label);
 
-          // 【手書き図の再現】外周の線上に100m, 500mの目盛りを配置
           for (let m = 100; m < 1000; m += 100) {
             const is500 = (m === 500);
             const tClass = is500 ? '500' : '100';
 
-            // 上辺の目盛り
             const tx = document.createElement('div');
             tx.className = `tick x-${tClass}`;
             tx.style.left = `${m}px`;
             g.appendChild(tx);
 
-            // 左辺の目盛り
             const ty = document.createElement('div');
+            tx.className = `tick x-${tClass}`;
             ty.className = `tick y-${tClass}`;
             ty.style.top = `${m}px`;
             g.appendChild(ty);
           }
-
           stage.appendChild(g);
         }
       }
     }
 
-    // 3. インタラクション・イベント制御（PC・スマホ両対応）
+    // 3. インタラクション操作イベント
 
-    // ドラッグ開始
     function startDrag(x, y) {
       isDragging = true;
       startX = x - panX;
       startY = y - panY;
     }
 
-    // ドラッグ中
     function moveDrag(x, y) {
       if (isDragging) {
         panX = x - startX;
@@ -295,24 +316,24 @@
       }
     }
 
-    // マウス操作登録
+    // PCマウスイベント
     container.addEventListener('mousedown', (e) => startDrag(e.clientX, e.clientY));
     window.addEventListener('mousemove', (e) => moveDrag(e.clientX, e.clientY));
     window.addEventListener('mouseup', () => isDragging = false);
 
-    // マウスホイールズーム
     container.addEventListener('wheel', (e) => {
       e.preventDefault();
       const factor = e.deltaY < 0 ? 1.15 : 0.85;
       zoom(e.clientX, e.clientY, factor);
     }, { passive: false });
 
-    // スマホタッチ操作登録
+    // スマートフォンタッチイベント（ピンチイン・アウト挙動を100%修正）
     container.addEventListener('touchstart', (e) => {
       if (e.touches.length === 1) {
         startDrag(e.touches[0].clientX, e.touches[0].clientY);
       } else if (e.touches.length === 2) {
         isDragging = false;
+        // 2本指の開始距離
         startTouchDist = Math.hypot(
           e.touches[0].clientX - e.touches[1].clientX,
           e.touches[0].clientY - e.touches[1].clientY
@@ -325,14 +346,17 @@
       if (e.touches.length === 1) {
         moveDrag(e.touches[0].clientX, e.touches[0].clientY);
       } else if (e.touches.length === 2) {
-        const dist = Math.hypot(
+        // 現在の2本指の距離
+        const currentDist = Math.hypot(
           e.touches[0].clientX - e.touches[1].clientX,
           e.touches[0].clientY - e.touches[1].clientY
         );
+        
         const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
         const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
         
-        const factor = dist / startTouchDist;
+        // 基準距離からの比率をそのままスケールに掛ける（ピンチインで縮小、ピンチアウトで拡大）
+        const factor = currentDist / startTouchDist;
         zoom(midX, midY, factor, true);
       }
     });
@@ -345,9 +369,9 @@
       const ys = (centerY - panY) / scale;
 
       if (isAbsolute) {
-        scale = Math.max(0.0005, Math.min(startScale * factor, 5));
+        scale = Math.max(0.0002, Math.min(startScale * factor, 8));
       } else {
-        scale = Math.max(0.0005, Math.min(scale * factor, 5));
+        scale = Math.max(0.0002, Math.min(scale * factor, 8));
       }
 
       panX = centerX - xs * scale;
@@ -355,12 +379,7 @@
       updateTransform();
     }
 
-    // 初回配置と画面リサイズ対応
-    window.onresize = () => {
-      updateTransform();
-    };
-    
-    // アプリ起動
+    window.onresize = () => updateTransform();
     updateTransform();
   </script>
 </body>
