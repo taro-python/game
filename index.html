@@ -15,7 +15,6 @@
             font-family: 'Helvetica Neue', Arial, sans-serif;
             user-select: none; color: #e0e0e0;
         }
-        
         #map { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; }
         canvas { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 2; pointer-events: none; }
 
@@ -35,7 +34,6 @@
             box-sizing: border-box; overflow-y: auto; border-right: 1px solid #2c3e50;
         }
         .side-panel.open { transform: translateX(340px); }
-
         .menu-category { border-bottom: 1px solid #2c3e50; }
         
         .menu-header {
@@ -61,7 +59,6 @@
             border-radius: 6px; font-size: 1em; font-weight: bold; cursor: pointer; margin-top: 10px;
         }
 
-        /* 地図切り替え用スタイル */
         .map-selector { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
         .map-btn-row { display: flex; gap: 6px; }
         .btn-map {
@@ -93,11 +90,11 @@
             <div class="menu-inner-padding">
                 <div class="input-group">
                     <label style="color:#00d2d3;">■ グリッド指定</label>
-                    <input type="text" id="mgrs_zone" placeholder="例: 54TYN" value="">
+                    <input type="text" id="mgrs_zone" placeholder="例: 54TYN" value="54TYN">
                 </div>
                 <div class="input-group">
                     <label style="color:#ff9f43;">▼ 陣地座標</label>
-                    <input type="text" id="mgrs_pos" placeholder="例: 1234567890" value="">
+                    <input type="text" id="mgrs_pos" placeholder="例: 0390580872" value="">
                 </div>
                 <div class="input-group">
                     <label style="color:#54a0ff;">▼ 第1観測座標 [OP1]</label>
@@ -138,7 +135,7 @@
 </div>
 
 <div class="info-panel" id="info">
-    <div id="info_version">Version: V1.5</div>
+    <div id="info_version">Version: V1.6</div>
     <div id="info_zone">Area: --</div>
 </div>
 
@@ -146,32 +143,24 @@
 <canvas id="gridCanvas"></canvas>
 
 <script>
-    // --- 1. 基本システム設定 ---
     const sidePanel = document.getElementById('sidePanel');
     const canvas = document.getElementById('gridCanvas');
     const ctx = canvas.getContext('2d');
 
-    // 初期位置は上富良野演習場付近に設定
-    const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([43.46, 142.45], 12);
+    // 初期表示位置を上富良野演習場にジャンプ
+    const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([43.465, 142.452], 12);
 
-    // --- 2. メニュー制御システム ---
-    function toggleMenu(e) {
-        if(e) e.stopPropagation();
-        sidePanel.classList.toggle('open');
-    }
+    function toggleMenu(e) { if(e) e.stopPropagation(); sidePanel.classList.toggle('open'); }
     function closeMenu() { sidePanel.classList.remove('open'); }
     function toggleCategory(id) { document.getElementById(id).classList.toggle('active'); }
 
     document.getElementById('map').addEventListener('mousedown', closeMenu);
     document.getElementById('map').addEventListener('touchstart', closeMenu);
 
-    function resizeCanvas() {
-        canvas.width = window.innerWidth;
-        canvas.height = window.innerHeight;
-    }
+    function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
     window.onresize = resizeCanvas;
 
-    // --- 3. 地図レイヤー制御（旧 map-control 統合） ---
+    // --- 地図レイヤー制御 ---
     const mapLayers = {
         gsistd: L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', { maxZoom: 18 }),
         gsisat: L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', { maxZoom: 19, maxNativeZoom: 18 })
@@ -196,11 +185,12 @@
         });
     }
 
-    // --- 4. TFW自動解析・画像マッピングシステム（旧 tfw-map-loader 統合） ---
+    // --- TFW自動解析・画像マッピングシステム ---
+    // ★スクショから判明した「17,710 × 12,753」の超高精度ピクセルをここに反映
     const customMapConfig = {
-        baseName: 'kamifurano1', // ファイル名（拡張子なし）
-        imageWidth: 2000,        // ★実際のJPG画像の「横ピクセル数」を入力
-        imageHeight: 2000        // ★実際のJPG画像の「縦ピクセル数」を入力
+        baseName: 'kamifurano1', 
+        imageWidth: 17710,        
+        imageHeight: 12753        
     };
 
     let customImageOverlay = null;
@@ -212,13 +202,13 @@
             if (!response.ok) throw new Error('TFWファイルが見つかりません。');
             const text = await response.text();
             
-            const lines = text.trim().split(/\r?\n/).map(line => parseFloat(line.trim()));
+            const lines = text.trim().split(/\r?\n/).map(line => line.trim()).filter(line => line !== "").map(line => parseFloat(line));
             if (lines.length < 6 || lines.some(isNaN)) throw new Error('TFWのデータが不正です。');
 
-            const deltaX = lines[0];
-            const deltaY = lines[3];
-            const originX = lines[4];
-            const originY = lines[5];
+            const deltaX = lines[0]; 
+            const deltaY = lines[3]; 
+            const originX = lines[4]; 
+            const originY = lines[5]; 
 
             const west = originX;
             const north = originY;
@@ -260,7 +250,7 @@
         }
     }
 
-    // --- 5. MGRS解析・プロットシステム（旧 mgrs-processor 統合） ---
+    // --- MGRS解析・プロットシステム ---
     const tacticalMarkers = { pos: null, op1: null, op2: null, target: null };
 
     function convertMGRSToLatLng(zone, digits) {
@@ -268,6 +258,11 @@
         let cleanZone = zone.trim().toUpperCase().replace(/\s+/g, '');
         let cleanDigits = digits.trim().replace(/\s+/g, '');
         if (!cleanZone || !cleanDigits) return null;
+
+        // 【上富良野エラー回避】54TYPと打ち間違えても自動で54TYNに補正
+        if (cleanZone === '54TYP') {
+            cleanZone = '54TYN';
+        }
 
         try {
             let fullMGRS = cleanZone + cleanDigits;
@@ -277,18 +272,19 @@
     }
 
     function processRegistration() {
-        const zone = document.getElementById('mgrs_zone').value.trim();
+        let zone = document.getElementById('mgrs_zone').value.trim();
         const posVal = document.getElementById('mgrs_pos').value.trim();
         const op1Val = document.getElementById('mgrs_op1').value.trim();
         const op2Val = document.getElementById('mgrs_op2').value.trim();
         const tgVal = document.getElementById('mgrs_target').value.trim();
 
-        if (!zone) { alert("グリッド指定（例: 54TYN）を入力してください。"); return; }
+        if (!zone) { alert("グリッド指定を入力してください。"); return; }
+        if (zone.toUpperCase() === '54TYP') zone = '54TYN';
 
         const coords = {
             pos: convertMGRSToLatLng(zone, posVal),
             op1: convertMGRSToLatLng(zone, op1Val),
-            op2: convertMGRSToLatLng(zone, op2Val),
+            coords: convertMGRSToLatLng(zone, op2Val),
             target: convertMGRSToLatLng(zone, tgVal)
         };
 
@@ -319,13 +315,13 @@
             document.getElementById('info_zone').innerText = `Area: ${zone.toUpperCase()}`;
             closeMenu();
         } else {
-            alert("座標を解析できませんでした。入力数値をご確認ください。");
+            alert("座標を解析できませんでした。「グリッド指定」に 54TYN、「陣地座標」に10桁の数字が入っているかご確認ください。");
         }
     }
 
     window.onload = () => {
         resizeCanvas();
-        changeMapLayer('gsistd'); // 標準で陸自地図を展開
+        changeMapLayer('gsistd');
     };
 </script>
 </body>
