@@ -186,52 +186,60 @@
     <button id="recenter-btn" title="現在地に戻る">◎</button>
 
     <script>
-        // --- 指定されたファイル名に固定 ---
-        const FILE_IMAGE = 'kamifurano1.jpg';
-        const FILE_TFW = 'kamifurano1.tfw';
+        // --- 複数マップの設定群 ---
+        const MAP_LIST = [
+            { imgUrl: 'kamifurano1.jpg', tfwUrl: 'kamifurano1.tfw' },
+            { imgUrl: 'kamifurano2.jpg', tfwUrl: 'kamifurano2.tfw' }
+        ];
 
-        // TFWワールドファイルの自動解析データ
-        let TFW = {
-            pixelSizeX: 0,
-            pixelSizeY: 0,
-            originLon: 0,
-            originLat: 0,
-            isLoaded: false
-        };
+        // 各マップオブジェクト配列の初期化
+        let mapsData = MAP_LIST.map(item => {
+            const img = new Image();
+            img.src = item.imgUrl;
+            return {
+                img: img,
+                tfwUrl: item.tfwUrl,
+                pixelSizeX: 0, pixelSizeY: 0,
+                originLon: 0, originLat: 0,
+                isTfwLoaded: false
+            };
+        });
 
-        // 地図画像の読み込み
-        const mapImg = new Image();
-        mapImg.src = FILE_IMAGE;
-
-        // TFWファイルを自動取得して解析
-        async function loadTFW() {
-            try {
-                const response = await fetch(FILE_TFW);
-                if (!response.ok) throw new Error("TFW file not found");
-                const text = await response.text();
-                const lines = text.split(/\r?\n/).map(line => line.trim()).filter(line => line.length > 0);
-                
-                if (lines.length >= 6) {
-                    TFW.pixelSizeX = parseFloat(lines[0]); 
-                    TFW.pixelSizeY = parseFloat(lines[3]); 
-                    TFW.originLon = parseFloat(lines[4]);  
-                    TFW.originLat = parseFloat(lines[5]);  
-                    TFW.isLoaded = true;
-                    console.log("TFW Loaded:", TFW);
-                    drawScreen();
+        // 全TFWファイルを非同期で自動読込・解析する関数
+        async function loadAllTFWs() {
+            for (let mapObj of mapsData) {
+                try {
+                    const response = await fetch(mapObj.tfwUrl);
+                    if (!response.ok) throw new Error(`${mapObj.tfwUrl} not found`);
+                    const text = await response.text();
+                    const lines = text.split(/\r?\n/).map(line => line.trim()).filter(line => line.length > 0);
+                    
+                    if (lines.length >= 6) {
+                        mapObj.pixelSizeX = parseFloat(lines[0]);
+                        mapObj.pixelSizeY = parseFloat(lines[3]);
+                        mapObj.originLon = parseFloat(lines[4]);
+                        mapObj.originLat = parseFloat(lines[5]);
+                        mapObj.isTfwLoaded = true;
+                    }
+                } catch (err) {
+                    console.error("TFW読込エラー:", err);
                 }
-            } catch (err) {
-                console.error("TFW Load Error:", err);
             }
+            console.log("全TFW読み込み完了");
+            drawScreen();
         }
 
-        loadTFW();
+        loadAllTFWs();
 
-        // --- 状態管理変数 ---
-        let currentLat = 0;
-        let currentLon = 0;
+        // --- 位置・追従ステート管理 ---
+        let baseLat = 43.4581; // 初期値（GPS読み込み前または未取得時の一時的な基準点: 上富良野）
+        let baseLon = 142.4682;
+        let gpsLat = 0;
+        let gpsLon = 0;
+        let hasGPS = false;
+
         let isTracking = true; 
-        let showMap = false; // 初期状態は「非表示（真っ暗）」
+        let showMap = false; 
 
         let offsetX = 0;
         let offsetY = 0;
@@ -242,7 +250,7 @@
         const canvas = document.getElementById('screenCanvas');
         const ctx = canvas.getContext('2d');
 
-        // ハンバーガーメニューの処理
+        // UI要素
         const menuToggle = document.getElementById('menu-toggle');
         const sideMenu = document.getElementById('side-menu');
         const mapSyncBtn = document.getElementById('map-sync-btn');
@@ -252,15 +260,40 @@
             sideMenu.classList.toggle('open');
         });
 
+        // 「地図ボタン」を押したときのイベント処理
         mapSyncBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             showMap = !showMap;
+            
             if (showMap) {
                 mapSyncBtn.innerText = "地図: 表示中";
                 mapSyncBtn.classList.add('active');
+                
+                // 【新機能】地図が読み込まれている場合、1枚目の地図の中心位置へ画面を自動移動
+                if (mapsData.length > 0 && mapsData[0].isTfwLoaded) {
+                    isTracking = false; // GPS追従を一時オフ（フリースクロール状態）
+                    offsetX = 0;
+                    offsetY = 0;
+                    
+                    // 地図1の左上座標をベースポイント（画面の中心）に設定する
+                    baseLat = mapsData[0].originLat;
+                    baseLon = mapsData[0].originLon;
+                    
+                    statusDisplay.innerText = "Accuracy: --m [MAP AREA MODE]";
+                    statusDisplay.style.color = "#FFFF00";
+                }
             } else {
                 mapSyncBtn.innerText = "地図: 非表示";
                 mapSyncBtn.classList.remove('active');
+                
+                // 地図を消したら自動的に現在のGPS現在地追従モードに復帰
+                if (hasGPS) {
+                    isTracking = true;
+                    baseLat = gpsLat;
+                    baseLon = gpsLon;
+                    offsetX = 0;
+                    offsetY = 0;
+                }
             }
             drawScreen();
         });
@@ -271,12 +304,13 @@
             drawScreen();
         }
 
+        // 画面中央が指している現在の緯度経度を取得
         function getCenterCoordinates() {
             const latOffset = (offsetY * METERS_PER_PIXEL) * DEGREE_PER_METER;
-            const lonOffset = -(offsetX * METERS_PER_PIXEL) * DEGREE_PER_METER / Math.cos(currentLat * Math.PI / 180);
+            const lonOffset = -(offsetX * METERS_PER_PIXEL) * DEGREE_PER_METER / Math.cos(baseLat * Math.PI / 180);
             return {
-                lat: currentLat + latOffset,
-                lon: currentLon + lonOffset
+                lat: baseLat + latOffset,
+                lon: baseLon + lonOffset
             };
         }
 
@@ -287,30 +321,35 @@
             const centerX = canvas.width / 2;
             const centerY = canvas.height / 2;
 
-            // --- 地図描画 ---
-            if (showMap && mapImg.complete && TFW.isLoaded) {
+            // --- 複数地図の描画ループ ---
+            if (showMap) {
                 const centerCoord = getCenterCoordinates();
 
-                const diffLon = centerCoord.lon - TFW.originLon;
-                const diffLat = centerCoord.lat - TFW.originLat;
+                for (let mapObj of mapsData) {
+                    if (mapObj.img.complete && mapObj.isTfwLoaded) {
+                        // 画面中央座標と各マップの左上(Origin)との差分から、画像を描画すべきピクセル位置を計算
+                        const diffLon = centerCoord.lon - mapObj.originLon;
+                        const diffLat = centerCoord.lat - mapObj.originLat;
 
-                const imgCenterX = diffLon / TFW.pixelSizeX;
-                const imgCenterY = diffLat / TFW.pixelSizeY;
+                        const imgCenterX = diffLon / mapObj.pixelSizeX;
+                        const imgCenterY = diffLat / mapObj.pixelSizeY;
 
-                const degreePerPixelOnScreen = DEGREE_PER_METER * METERS_PER_PIXEL;
-                const scaleX = Math.abs(TFW.pixelSizeX / degreePerPixelOnScreen);
-                const scaleY = Math.abs(TFW.pixelSizeY / degreePerPixelOnScreen);
+                        const degreePerPixelOnScreen = DEGREE_PER_METER * METERS_PER_PIXEL;
+                        const scaleX = Math.abs(mapObj.pixelSizeX / degreePerPixelOnScreen);
+                        const scaleY = Math.abs(mapObj.pixelSizeY / degreePerPixelOnScreen);
 
-                ctx.save();
-                ctx.translate(centerX, centerY);
-                ctx.drawImage(
-                    mapImg, 
-                    -imgCenterX * scaleX, 
-                    -imgCenterY * scaleY, 
-                    mapImg.width * scaleX, 
-                    mapImg.height * scaleY
-                );
-                ctx.restore();
+                        ctx.save();
+                        ctx.translate(centerX, centerY);
+                        ctx.drawImage(
+                            mapObj.img, 
+                            -imgCenterX * scaleX, 
+                            -imgCenterY * scaleY, 
+                            mapObj.img.width * scaleX, 
+                            mapObj.img.height * scaleY
+                        );
+                        ctx.restore();
+                    }
+                }
             }
 
             // --- グリッド線 ---
@@ -381,7 +420,7 @@
         canvas.addEventListener('touchmove', pointerMove, {passive: true});
         window.addEventListener('touchend', pointerUp);
 
-        // --- 位置情報取得 ---
+        // --- 位置情報（GPS）取得 ---
         const mgrsDisplay = document.getElementById('mgrs-display');
         const altitudeDisplay = document.getElementById('altitude-display');
         const statusDisplay = document.getElementById('status');
@@ -399,8 +438,9 @@
         }
 
         function successLocation(position) {
-            currentLat = position.coords.latitude;
-            currentLon = position.coords.longitude;
+            gpsLat = position.coords.latitude;
+            gpsLon = position.coords.longitude;
+            hasGPS = true;
             
             const altitude = position.coords.altitude;
             if (altitude !== null) {
@@ -414,9 +454,11 @@
             statusDisplay.style.color = isTracking ? "#00FF00" : "#FFFF00";
 
             if (isTracking) {
+                baseLat = gpsLat;
+                baseLon = gpsLon;
                 offsetX = 0;
                 offsetY = 0;
-                displayMGRS(currentLat, currentLon);
+                displayMGRS(baseLat, baseLon);
                 drawScreen();
             }
         }
@@ -441,15 +483,23 @@
             return mgrsStr;
         }
 
+        // ◎ボタンを押したら、現在地（GPS）の座標に強制復帰
         recenterBtn.addEventListener('click', () => {
-            isTracking = true;
-            offsetX = 0;
-            offsetY = 0;
-            displayMGRS(currentLat, currentLon);
-            drawScreen();
+            if (hasGPS) {
+                isTracking = true;
+                baseLat = gpsLat;
+                baseLon = gpsLon;
+                offsetX = 0;
+                offsetY = 0;
+                displayMGRS(baseLat, baseLon);
+                drawScreen();
+            } else {
+                alert("GPS信号がまだ取得できていません。");
+            }
         });
 
-        mapImg.onload = () => { drawScreen(); };
+        // 読み込みが完了した時点で再描画を走らせる設定
+        mapsData.forEach(m => m.img.onload = () => drawScreen());
 
         resizeCanvas();
 
