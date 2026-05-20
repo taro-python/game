@@ -5,13 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>MGRS Tracker</title>
     
-    <!-- PWA用のManifest設定 (データURLで1ファイルに集約) -->
     <link rel="manifest" href="data:application/manifest+json,{%22name%22:%22MGRS%20Tracker%22,%22short_name%22:%22MGRS%22,%22start_url%22:%22.%22,%22display%22:%22standalone%22,%22background_color%22:%22%23000000%22,%22theme_color%22:%22%23000000%22,%22icons%22:[{%22src%22:%22data:image/svg+xml;utf8,<svg%20xmlns='http://www.w3.org/2000/svg'%20width='192'%20height='192'%20viewBox='0%200%20192%20192'><rect%20width='192'%20height='192'%20fill='black'/><path%20d='M96%2040%20V152%20M40%2096%20H152'%20stroke='red'%20stroke-width='12'/></svg>%22,%22sizes%22:%22192x192%22,%22type%22:%22image/svg+xml%22},{%22src%22:%22data:image/svg+xml;utf8,<svg%20xmlns='http://www.w3.org/2000/svg'%20width='512'%20height='512'%20viewBox='0%200%20512%20512'><rect%20width='512'%20height='512'%20fill='black'/><path%20d='M256%20100%20V412%20M100%20256%20H412'%20stroke='red'%20stroke-width='24'/></svg>%22,%22sizes%22:%22512x512%22,%22type%22:%22image/svg+xml%22}]}">
     <meta name="theme-color" content="#000000">
     <meta name="apple-mobile-web-app-capable" content="yes">
     
-    <!-- MGRS変換用の外部ライブラリ (mgrs.js) -->
-    <script src="https://cdnjs.cloudflare.com/svg.js/3.1.2/svg.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/mgrs@1.0.0/dist/mgrs.js"></script>
 
     <style>
@@ -52,9 +49,8 @@
             padding: 10px;
             border-radius: 5px;
             border: 1px solid #003300;
-            pointer-events: none; /* タッチイベントを透過 */
+            pointer-events: none;
         }
-        /* エラーや状態のメッセージ */
         #status {
             font-size: 12px;
             color: #888888;
@@ -67,7 +63,7 @@
     
     <div id="info-overlay">
         <div id="mgrs-display">MGRS: ACQUIRING...</div>
-        <div id="latlon-display">LAT: --.-<br>LON: --.-</div>
+        <div id="altitude-display">ALT: -- m</div>
         <div id="status">GPS Loading...</div>
     </div>
 
@@ -83,65 +79,43 @@
         }
 
         function drawScreen() {
-            // 画面クリア（真っ暗）
             ctx.fillStyle = '#000000';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-            // グリッド線の描画
-            const gridSize = 40; // グリッドの間隔（ピクセル）
-            ctx.strokeStyle = '#111111'; // 薄いグレーのグリッド線
+            const gridSize = 40; 
+            ctx.strokeStyle = '#111111'; 
             ctx.lineWidth = 1;
 
-            // 縦線
             for (let x = 0; x < canvas.width; x += gridSize) {
-                ctx.beginPath();
-                ctx.moveTo(x, 0);
-                ctx.lineTo(x, canvas.height);
-                ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
             }
-            // 横線
             for (let y = 0; y < canvas.height; y += gridSize) {
-                ctx.beginPath();
-                ctx.moveTo(0, y);
-                ctx.lineTo(canvas.width, y);
-                ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
             }
 
-            // 真ん中の赤十字の描画
             const centerX = canvas.width / 2;
             const centerY = canvas.height / 2;
-            const crossSize = 30; // 十字の足の長さ
+            const crossSize = 30; 
 
-            ctx.strokeStyle = '#FF0000'; // 真っ赤
+            ctx.strokeStyle = '#FF0000'; 
             ctx.lineWidth = 2;
 
-            // 縦の線
-            ctx.beginPath();
-            ctx.moveTo(centerX, centerY - crossSize);
-            ctx.lineTo(centerX, centerY + crossSize);
-            ctx.stroke();
-
-            // 横の線
-            ctx.beginPath();
-            ctx.moveTo(centerX - crossSize, centerY);
-            ctx.lineTo(centerX + crossSize, centerY);
-            ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(centerX, centerY - crossSize); ctx.lineTo(centerX, centerY + crossSize); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(centerX - crossSize, centerY); ctx.lineTo(centerX + crossSize, centerY); ctx.stroke();
         }
 
         window.addEventListener('resize', resizeCanvas);
-        // 初回描画
         resizeCanvas();
 
 
-        // --- 2. 位置情報取得 & MGRS変換 ---
+        // --- 2. 位置情報取得 & MGRS変換 & 標高取得 ---
         const mgrsDisplay = document.getElementById('mgrs-display');
-        const latlonDisplay = document.getElementById('latlon-display');
+        const altitudeDisplay = document.getElementById('altitude-display');
         const statusDisplay = document.getElementById('status');
 
         if ('geolocation' in navigator) {
-            // 高精度で継続的に位置情報を監視
             navigator.geolocation.watchPosition(successLocation, errorLocation, {
-                enableHighAccuracy: true, // GPS強制
+                enableHighAccuracy: true, 
                 timeout: 10000,
                 maximumAge: 0
             });
@@ -154,19 +128,21 @@
             const lat = position.coords.latitude;
             const lon = position.coords.longitude;
             const accuracy = position.coords.accuracy;
+            const altitude = position.coords.altitude; // 標高（メートル）
 
-            // 表示用に緯度経度を整形
-            latlonDisplay.innerHTML = `LAT: ${lat.toFixed(5)}<br>LON: ${lon.toFixed(5)}`;
+            // 標高の表示（デバイスやGPS環境によっては null が返ることがあります）
+            if (altitude !== null) {
+                altitudeDisplay.innerText = `ALT: ${Math.round(altitude)} m`;
+            } else {
+                altitudeDisplay.innerText = `ALT: N/A (No Hardware)`;
+            }
 
             try {
-                // mgrsライブラリを使って緯度経度をMGRSに変換
-                // 引数は [経度(lon), 緯度(lat)], 精度(5は1m、4は10m、3は100m精度)
+                // MGRS変換
                 const mgrsCoord = mgrs.forward([lon, lat], 5); 
+                mgrsDisplay.innerText = formatMGRS(mgrsCoord);
                 
-                // 見やすくするためにフォーマット整形 (例: 54SUE1234567890 -> 54S UE 12345 67890)
-                const formattedMGRS = formatMGRS(mgrsCoord);
-                
-                mgrsDisplay.innerText = formattedMGRS;
+                // 下段にGPS精度を表示
                 statusDisplay.innerText = `Accuracy: ±${Math.round(accuracy)}m`;
                 statusDisplay.style.color = "#00FF00";
             } catch (err) {
@@ -181,36 +157,24 @@
             statusDisplay.style.color = "#FF0000";
         }
 
-        // MGRSの文字列を標準的なスペース区切りにする関数
         function formatMGRS(mgrsStr) {
-            // 例: "54SUE1234567890" 
-            // ゾーン(2-3字) + 帯(1字) + スクエア(2字) + 東距(5字) + 北距(5字)
             const match = mgrsStr.match(/^(\d{2}[A-Z])([A-Z]{2})(\d{5})(\d{5})$/);
             if (match) {
                 return `${match[1]} ${match[2]} ${match[3]} ${match[4]}`;
             }
-            return mgrsStr; // マッチしなければそのまま返す
+            return mgrsStr;
         }
 
 
         // --- 3. PWA用サービスワーカーの自動登録 ---
-        // 1ファイルで完結させるため、インラインのBlobからサービスワーカーを生成
         if ('serviceWorker' in navigator) {
             const swCode = `
-                self.addEventListener('install', (e) => {
-                    self.skipWaiting();
-                });
-                self.addEventListener('fetch', (e) => {
-                    // オンライン上のライブラリを使用するためパススルー
-                    e.respondWith(fetch(e.request));
-                });
+                self.addEventListener('install', (e) => self.skipWaiting());
+                self.addEventListener('fetch', (e) => e.respondWith(fetch(e.request)));
             `;
             const blob = new Blob([swCode], { type: 'text/javascript' });
             const swUrl = URL.createObjectURL(blob);
-            
-            navigator.serviceWorker.register(swUrl)
-                .then(() => console.log('Service Worker Registered'))
-                .catch(err => console.error('Service Worker Failed', err));
+            navigator.serviceWorker.register(swUrl).catch(err => console.error(err));
         }
     </script>
 </body>
