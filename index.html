@@ -3,14 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>MGRS Tracker</title>
+    <title>MGRS Map Tracker</title>
     
-    <!-- PWA用のManifest設定 -->
-    <link rel="manifest" href="data:application/manifest+json,{%22name%22:%22MGRS%20Tracker%22,%22short_name%22:%22MGRS%22,%22start_url%22:%22.%22,%22display%22:%22standalone%22,%22background_color%22:%22%23000000%22,%22theme_color%22:%22%23000000%22,%22icons%22:[{%22src%22:%22data:image/svg+xml;utf8,<svg%20xmlns='http://www.w3.org/2000/svg'%20width='192'%20height='192'%20viewBox='0%200%20192%20192'><rect%20width='192'%20height='192'%20fill='black'/><path%20d='M96%2040%20V152%20M40%2096%20H152'%20stroke='red'%20stroke-width='12'/></svg>%22,%22sizes%22:%22192x192%22,%22type%22:%22image/svg+xml%22},{%22src%22:%22data:image/svg+xml;utf8,<svg%20xmlns='http://www.w3.org/2000/svg'%20width='512'%20height='512'%20viewBox='0%200%20512%20512'><rect%20width='512'%20height='512'%20fill='black'/><path%20d='M256%20100%20V412%20M100%20256%20H412'%20stroke='red'%20stroke-width='24'/></svg>%22,%22sizes%22:%22512x512%22,%22type%22:%22image/svg+xml%22}]}">
+    <link rel="manifest" href="data:application/manifest+json,{%22name%22:%22MGRS%20Tracker%22,%22short_name%22:%22MGRS%22,%22start_url%22:%22index.html%22,%22display%22:%22standalone%22,%22background_color%22:%22%23000000%22,%22theme_color%22:%22%23000000%22,%22icons%22:[{%22src%22:%22data:image/svg+xml;utf8,<svg%20xmlns='http://www.w3.org/2000/svg'%20width='192'%20height='192'%20viewBox='0%200%20192%20192'><rect%20width='192'%20height='192'%20fill='black'/><path%20d='M96%2040%20V152%20M40%2096%20H152'%20stroke='red'%20stroke-width='12'/></svg>%22,%22sizes%22:%22192x192%22,%22type%22:%22image/svg+xml%22},{%22src%22:%22data:image/svg+xml;utf8,<svg%20xmlns='http://www.w3.org/2000/svg'%20width='512'%20height='512'%20viewBox='0%200%20512%20512'><rect%20width='512'%20height='512'%20fill='black'/><path%20d='M256%20100%20V412%20M100%20256%20H412'%20stroke='red'%20stroke-width='24'/></svg>%22,%22sizes%22:%22512x512%22,%22type%22:%22image/svg+xml%22}]}">
     <meta name="theme-color" content="#000000">
     <meta name="apple-mobile-web-app-capable" content="yes">
     
-    <!-- MGRS変換用の外部ライブラリ -->
     <script src="https://cdn.jsdelivr.net/npm/mgrs@1.0.0/dist/mgrs.js"></script>
 
     <style>
@@ -28,6 +26,8 @@
             background-color: #000000;
             font-family: 'Courier New', Courier, monospace;
         }
+        
+        /* メインキャンバス */
         canvas {
             display: block;
             width: 100%;
@@ -41,6 +41,7 @@
         canvas:active {
             cursor: grabbing;
         }
+        
         /* 座標表示（右上） */
         #info-overlay {
             position: absolute;
@@ -62,6 +63,7 @@
             font-size: 12px;
             color: #888888;
         }
+
         /* 現在地に戻るボタン（左下） */
         #recenter-btn {
             position: absolute;
@@ -86,9 +88,92 @@
             background-color: #00FF00;
             color: #000000;
         }
+
+        /* ☰ ハンバーガーボタン（左上・最前面） */
+        #menu-toggle {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            z-index: 100;
+            background-color: rgba(0, 0, 0, 0.8);
+            color: #00FF00;
+            border: 1px solid #00FF00;
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 24px;
+            cursor: pointer;
+            width: 45px;
+            height: 45px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        /* サイドメニュー本体 */
+        #side-menu {
+            position: absolute;
+            top: 0;
+            left: -260px; 
+            width: 250px;
+            height: 100%;
+            background-color: rgba(10, 10, 10, 0.95);
+            border-right: 2px solid #003300;
+            z-index: 50; 
+            transition: left 0.3s ease;
+            padding-top: 80px;
+            padding-left: 20px;
+            padding-right: 20px;
+            box-shadow: 5px 0 15px rgba(0,0,0,0.5);
+        }
+        
+        #side-menu.open {
+            left: 0 !important;
+        }
+        
+        .menu-item {
+            margin-bottom: 25px;
+        }
+        .menu-label {
+            color: #888888;
+            font-size: 12px;
+            margin-bottom: 10px;
+            display: block;
+            letter-spacing: 1px;
+        }
+        
+        /* トグルボタンのデザイン（赤＝オフ、緑＝オン） */
+        .switch-btn {
+            background-color: #111111;
+            color: #ff3b30;
+            border: 1px solid #ff3b30;
+            padding: 12px 15px;
+            width: 100%;
+            border-radius: 5px;
+            font-weight: bold;
+            font-family: inherit;
+            cursor: pointer;
+            text-align: center;
+            outline: none;
+            transition: all 0.2s ease;
+        }
+        .switch-btn.active {
+            color: #00FF00;
+            border: 1px solid #00FF00;
+            background-color: rgba(0, 255, 0, 0.1);
+            box-shadow: 0 0 10px rgba(0,255,0,0.2);
+        }
     </style>
 </head>
 <body>
+
+    <div id="menu-toggle">☰</div>
+
+    <div id="side-menu">
+        <div class="menu-item">
+            <span class="menu-label">MAP OVERLAY</span>
+            <button id="map-sync-btn" class="switch-btn">地図: 非表示</button>
+        </div>
+    </div>
 
     <canvas id="screenCanvas"></canvas>
     
@@ -101,23 +186,84 @@
     <button id="recenter-btn" title="現在地に戻る">◎</button>
 
     <script>
+        // --- 指定されたファイル名に固定 ---
+        const FILE_IMAGE = 'kamifurano1.jpg';
+        const FILE_TFW = 'kamifurano1.tfw';
+
+        // TFWワールドファイルの自動解析データ
+        let TFW = {
+            pixelSizeX: 0,
+            pixelSizeY: 0,
+            originLon: 0,
+            originLat: 0,
+            isLoaded: false
+        };
+
+        // 地図画像の読み込み
+        const mapImg = new Image();
+        mapImg.src = FILE_IMAGE;
+
+        // TFWファイルを自動取得して解析
+        async function loadTFW() {
+            try {
+                const response = await fetch(FILE_TFW);
+                if (!response.ok) throw new Error("TFW file not found");
+                const text = await response.text();
+                const lines = text.split(/\r?\n/).map(line => line.trim()).filter(line => line.length > 0);
+                
+                if (lines.length >= 6) {
+                    TFW.pixelSizeX = parseFloat(lines[0]); 
+                    TFW.pixelSizeY = parseFloat(lines[3]); 
+                    TFW.originLon = parseFloat(lines[4]);  
+                    TFW.originLat = parseFloat(lines[5]);  
+                    TFW.isLoaded = true;
+                    console.log("TFW Loaded:", TFW);
+                    drawScreen();
+                }
+            } catch (err) {
+                console.error("TFW Load Error:", err);
+            }
+        }
+
+        loadTFW();
+
         // --- 状態管理変数 ---
         let currentLat = 0;
         let currentLon = 0;
-        let isTracking = true; // 現在地を自動追従するかどうか
+        let isTracking = true; 
+        let showMap = false; // 初期状態は「非表示（真っ暗）」
 
-        // 画面のスクロールオフセット（ピクセル単位）
         let offsetX = 0;
         let offsetY = 0;
 
-        // 1ピクセルが何度（緯度・経度）に相当するか（縮尺の疑似設定）
-        // 1ピクセル ＝ 約1メートル相当のスケールに設定
         const METERS_PER_PIXEL = 1; 
-        const DEGREE_PER_METER = 1 / 111320; // 緯度1度はおよそ111km
+        const DEGREE_PER_METER = 1 / 111320; 
 
-        // --- 1. 描画処理 (グリッド & 真ん中の赤十字) ---
         const canvas = document.getElementById('screenCanvas');
         const ctx = canvas.getContext('2d');
+
+        // ハンバーガーメニューの処理
+        const menuToggle = document.getElementById('menu-toggle');
+        const sideMenu = document.getElementById('side-menu');
+        const mapSyncBtn = document.getElementById('map-sync-btn');
+
+        menuToggle.addEventListener('click', (e) => {
+            e.stopPropagation();
+            sideMenu.classList.toggle('open');
+        });
+
+        mapSyncBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            showMap = !showMap;
+            if (showMap) {
+                mapSyncBtn.innerText = "地図: 表示中";
+                mapSyncBtn.classList.add('active');
+            } else {
+                mapSyncBtn.innerText = "地図: 非表示";
+                mapSyncBtn.classList.remove('active');
+            }
+            drawScreen();
+        });
 
         function resizeCanvas() {
             canvas.width = window.innerWidth;
@@ -125,33 +271,65 @@
             drawScreen();
         }
 
+        function getCenterCoordinates() {
+            const latOffset = (offsetY * METERS_PER_PIXEL) * DEGREE_PER_METER;
+            const lonOffset = -(offsetX * METERS_PER_PIXEL) * DEGREE_PER_METER / Math.cos(currentLat * Math.PI / 180);
+            return {
+                lat: currentLat + latOffset,
+                lon: currentLon + lonOffset
+            };
+        }
+
         function drawScreen() {
-            // 背景クリア
             ctx.fillStyle = '#000000';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+
+            // --- 地図描画 ---
+            if (showMap && mapImg.complete && TFW.isLoaded) {
+                const centerCoord = getCenterCoordinates();
+
+                const diffLon = centerCoord.lon - TFW.originLon;
+                const diffLat = centerCoord.lat - TFW.originLat;
+
+                const imgCenterX = diffLon / TFW.pixelSizeX;
+                const imgCenterY = diffLat / TFW.pixelSizeY;
+
+                const degreePerPixelOnScreen = DEGREE_PER_METER * METERS_PER_PIXEL;
+                const scaleX = Math.abs(TFW.pixelSizeX / degreePerPixelOnScreen);
+                const scaleY = Math.abs(TFW.pixelSizeY / degreePerPixelOnScreen);
+
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.drawImage(
+                    mapImg, 
+                    -imgCenterX * scaleX, 
+                    -imgCenterY * scaleY, 
+                    mapImg.width * scaleX, 
+                    mapImg.height * scaleY
+                );
+                ctx.restore();
+            }
+
+            // --- グリッド線 ---
             const gridSize = 40; 
-            ctx.strokeStyle = '#111111'; 
+            ctx.strokeStyle = showMap ? 'rgba(255,255,255,0.15)' : '#111111'; 
             ctx.lineWidth = 1;
 
-            // スクロール分（offsetX, offsetY）を考慮してグリッドを描画
             const startX = offsetX % gridSize;
             const startY = offsetY % gridSize;
 
-            // 縦線
             for (let x = startX; x < canvas.width; x += gridSize) {
                 ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
             }
-            // 横線
             for (let y = startY; y < canvas.height; y += gridSize) {
                 ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
             }
 
-            // 真ん中の赤十字の描画（常に画面の中心）
-            const centerX = canvas.width / 2;
-            const centerY = canvas.height / 2;
+            // --- 真ん中の赤十字 ---
             const crossSize = 30; 
-
             ctx.strokeStyle = '#FF0000'; 
             ctx.lineWidth = 2;
 
@@ -161,23 +339,24 @@
 
         window.addEventListener('resize', resizeCanvas);
 
-
-        // --- 2. ドラッグ / スワイプ操作による自由移動 ---
+        // --- ドラッグ / スワイプ操作 ---
         let isDragging = false;
         let startX = 0;
         let startY = 0;
 
-        // マウス/タッチ開始
         function pointerDown(e) {
+            if (sideMenu.classList.contains('open')) {
+                sideMenu.classList.remove('open');
+                return;
+            }
             isDragging = true;
-            isTracking = false; // 動かした瞬間に自動追従をオフにする
+            isTracking = false; 
             const clientX = e.touches ? e.touches[0].clientX : e.clientX;
             const clientY = e.touches ? e.touches[0].clientY : e.clientY;
             startX = clientX - offsetX;
             startY = clientY - offsetY;
         }
 
-        // マウス/タッチ移動
         function pointerMove(e) {
             if (!isDragging) return;
             const clientX = e.touches ? e.touches[0].clientX : e.clientX;
@@ -185,27 +364,24 @@
             offsetX = clientX - startX;
             offsetY = clientY - startY;
 
-            // 移動した位置に合わせて中心点（赤十字）のMGRS座標を再計算
-            updateCoordinatesByOffset();
+            const center = getCenterCoordinates();
+            displayMGRS(center.lat, center.lon);
+            
+            statusDisplay.innerText = "Accuracy: --m [FREE MODE]";
+            statusDisplay.style.color = "#FFFF00";
             drawScreen();
         }
 
-        // マウス/タッチ終了
-        function pointerUp() {
-            isDragging = false;
-        }
+        function pointerUp() { isDragging = false; }
 
-        // イベントリスナー登録（PC・スマホ両対応）
         canvas.addEventListener('mousedown', pointerDown);
         canvas.addEventListener('mousemove', pointerMove);
         window.addEventListener('mouseup', pointerUp);
-
         canvas.addEventListener('touchstart', pointerDown, {passive: true});
         canvas.addEventListener('touchmove', pointerMove, {passive: true});
         window.addEventListener('touchend', pointerUp);
 
-
-        // --- 3. 位置情報取得 & 座標更新 ---
+        // --- 位置情報取得 ---
         const mgrsDisplay = document.getElementById('mgrs-display');
         const altitudeDisplay = document.getElementById('altitude-display');
         const statusDisplay = document.getElementById('status');
@@ -226,7 +402,6 @@
             currentLat = position.coords.latitude;
             currentLon = position.coords.longitude;
             
-            // 標高の更新
             const altitude = position.coords.altitude;
             if (altitude !== null) {
                 altitudeDisplay.innerText = `ALT: ${Math.round(altitude)} m`;
@@ -234,12 +409,10 @@
                 altitudeDisplay.innerText = `ALT: N/A`;
             }
 
-            // GPSの精度更新
             const accuracy = position.coords.accuracy;
             statusDisplay.innerText = `Accuracy: ±${Math.round(accuracy)}m` + (isTracking ? "" : " [FREE MODE]");
             statusDisplay.style.color = isTracking ? "#00FF00" : "#FFFF00";
 
-            // 自動追従モードの場合はオフセットをリセットして現在地を表示
             if (isTracking) {
                 offsetX = 0;
                 offsetY = 0;
@@ -253,21 +426,6 @@
             statusDisplay.style.color = "#FF0000";
         }
 
-        // オフセット（移動量）から、中央の赤十字が指している新しい座標を計算する
-        function updateCoordinatesByOffset() {
-            // 簡易的な平面計算（経度側は緯度による収縮を考慮）
-            const latOffset = (offsetY * METERS_PER_PIXEL) * DEGREE_PER_METER;
-            const lonOffset = -(offsetX * METERS_PER_PIXEL) * DEGREE_PER_METER / Math.cos(currentLat * Math.PI / 180);
-
-            const targetLat = currentLat + latOffset;
-            const targetLon = currentLon + lonOffset;
-
-            displayMGRS(targetLat, targetLon);
-            statusDisplay.innerText = "Accuracy: --m [FREE MODE]";
-            statusDisplay.style.color = "#FFFF00"; // フリー移動中は黄色
-        }
-
-        // 緯度経度をMGRSにして右上に表示
         function displayMGRS(lat, lon) {
             try {
                 const mgrsCoord = mgrs.forward([lon, lat], 5); 
@@ -279,13 +437,10 @@
 
         function formatMGRS(mgrsStr) {
             const match = mgrsStr.match(/^(\d{2}[A-Z])([A-Z]{2})(\d{5})(\d{5})$/);
-            if (match) {
-                return `${match[1]} ${match[2]} ${match[3]} ${match[4]}`;
-            }
+            if (match) { return `${match[1]} ${match[2]} ${match[3]} ${match[4]}`; }
             return mgrsStr;
         }
 
-        // 「現在地に戻る」ボタンを押した時の処理
         recenterBtn.addEventListener('click', () => {
             isTracking = true;
             offsetX = 0;
@@ -294,10 +449,11 @@
             drawScreen();
         });
 
-        // 初回起動
+        mapImg.onload = () => { drawScreen(); };
+
         resizeCanvas();
 
-        // --- 4. PWA用サービスワーカー ---
+        // --- PWA用サービスワーカー ---
         if ('serviceWorker' in navigator) {
             const swCode = `
                 self.addEventListener('install', (e) => self.skipWaiting());
