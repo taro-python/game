@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>MGRS Map Tracker (Zone 54 Fixed)</title>
+    <title>MGRS Map Tracker (Zone 54 Restored)</title>
     
     <link rel="manifest" href="data:application/manifest+json,{%22name%22:%22MGRS%20Tracker%22,%22short_name%22:%22MGRS%22,%22start_url%22:%22index.html%22,%22display%22:%22standalone%22,%22background_color%22:%22%23000000%22,%22theme_color%22:%22%23000000%22,%22icons%22:[{%22src%22:%22data:image/svg+xml;utf8,<svg%20xmlns='http://www.w3.org/2000/svg'%20width='192'%20height='192'%20viewBox='0%200%20192%20192'><rect%20width='192'%20height='192'%20fill='black'/><path%20d='M96%2040%20V152%20M40%2096%20H152'%20stroke='red'%20stroke-width='12'/></svg>%22,%22sizes%22:%22192x192%22,%22type%22:%22image/svg+xml%22},{%22src%22:%22data:image/svg+xml;utf8,<svg%20xmlns='http://www.w3.org/2000/svg'%20width='512'%20height='512'%20viewBox='0%200%20512%20512'><rect%20width='512'%20height='512'%20fill='black'/><path%20d='M256%20100%20V412%20M100%20256%20H412'%20stroke='red'%20stroke-width='24'/></svg>%22,%22sizes%22:%22512x512%22,%22type%22:%22image/svg+xml%22}]}">
     <meta name="theme-color" content="#000000">
@@ -43,7 +43,6 @@
         canvas:active { cursor: grabbing; }
         #info-overlay { position: absolute; top: 15px; right: 15px; color: #00FF00; text-align: right; font-size: 16px; font-weight: bold; line-height: 1.4; z-index: 10; background-color: rgba(0, 0, 0, 0.7); padding: 10px; border-radius: 5px; border: 1px solid #003300; pointer-events: none; }
         #status { font-size: 12px; color: #888888; }
-        #error-log { color: #FF3B30; font-size: 11px; margin-top: 4px; display: none; }
         #recenter-btn { position: absolute; bottom: 20px; left: 20px; z-index: 10; background-color: rgba(0, 0, 0, 0.8); color: #00FF00; border: 1px solid #00FF00; padding: 12px; border-radius: 50%; font-size: 18px; width: 50px; height: 50px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 10px rgba(0,255,0,0.3); -webkit-tap-highlight-color: transparent; }
         #recenter-btn:active { background-color: #00FF00; color: #000000; }
         #menu-toggle { position: absolute; top: 15px; left: 15px; z-index: 100; background-color: rgba(0, 0, 0, 0.8); color: #00FF00; border: 1px solid #00FF00; padding: 10px; border-radius: 5px; font-size: 24px; cursor: pointer; width: 45px; height: 45px; display: flex; justify-content: center; align-items: center; -webkit-tap-highlight-color: transparent; }
@@ -71,13 +70,12 @@
         <div id="mgrs-display">MGRS: ACQUIRING...</div>
         <div id="altitude-display">ALT: -- m</div>
         <div id="status">GPS Loading...</div>
-        <div id="error-log"></div>
     </div>
 
     <button id="recenter-btn" title="現在地に戻る">◎</button>
 
     <script>
-        // GitHub Pagesの小文字ファイル名に完全準拠
+        // 小文字のファイル名で固定
         const FILE_IMAGE = 'kamifurano1.jpg';
         const FILE_TFW = 'kamifurano1.tfw';
 
@@ -85,7 +83,7 @@
             pixelSizeX: 0, pixelSizeY: 0, originX: 0, originY: 0, originLat: 0, originLon: 0, isLoaded: false
         };
 
-        // --- UTMゾーン54 固定相互変換ロジック ---
+        // --- 元の正しい「UTMゾーン54」専用相互変換ロジックに完全復元 ---
         const UTME0 = 500000.0; const k0 = 0.9996; const a = 6378137.0; const f = 1.0 / 298.257222101; const b = a * (1.0 - f);
 
         function latLngToUtm54(lat, lon) {
@@ -109,37 +107,20 @@
         const mapImg = new Image();
         mapImg.src = FILE_IMAGE;
 
-        const errorLog = document.getElementById('error-log');
-
         async function loadTFW() {
             try {
                 const response = await fetch(FILE_TFW);
-                if (!response.ok) throw new Error(`HTTP ${response.status}: ${FILE_TFW} が見つかりません`);
+                if (!response.ok) throw new Error("TFW file not found");
                 const text = await response.text();
                 const lines = text.split(/\r?\n/).map(line => line.trim()).filter(line => line.length > 0);
-                
                 if (lines.length >= 6) {
-                    TFW.pixelSizeX = parseFloat(lines[0]); 
-                    TFW.pixelSizeY = parseFloat(lines[3]); 
-                    TFW.originX = parseFloat(lines[4]); 
-                    TFW.originY = parseFloat(lines[5]);  
-                    
+                    TFW.pixelSizeX = parseFloat(lines[0]); TFW.pixelSizeY = parseFloat(lines[3]); TFW.originX = parseFloat(lines[4]); TFW.originY = parseFloat(lines[5]);  
                     const computedLatLng = utm54ToLatLng(TFW.originX, TFW.originY);
-                    TFW.originLat = computedLatLng.lat; 
-                    TFW.originLon = computedLatLng.lon;
-                    
+                    TFW.originLat = computedLatLng.lat; TFW.originLon = computedLatLng.lon;
                     TFW.isLoaded = true;
-                    errorLog.style.display = "none";
-                    console.log("TFWファイル解析成功:", TFW);
                     drawScreen();
-                } else {
-                    throw new Error("TFWファイルの行数が足りません");
                 }
-            } catch (err) { 
-                console.error("TFW Load Error:", err); 
-                errorLog.innerText = `【警告】${err.message}`;
-                errorLog.style.display = "block";
-            }
+            } catch (err) { console.error("TFW Load Error:", err); }
         }
         loadTFW();
 
@@ -162,24 +143,18 @@
 
         mapSyncBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            if (!TFW.isLoaded) {
-                alert("TFWファイルが正しく読み込まれていないため、地図を表示できません。");
-                return;
-            }
             showMap = !showMap;
             if (showMap) {
                 mapSyncBtn.innerText = "地図: 表示中";
                 mapSyncBtn.classList.add('active');
-                
-                isTracking = false; offsetX = 0; offsetY = 0;
-                // 地図の画像サイズと解像度から、画像の中心のUTM座標を精密計算
-                const mapMidX = TFW.originX + (mapImg.width * TFW.pixelSizeX) / 2;
-                const mapMidY = TFW.originY + (mapImg.height * TFW.pixelSizeY) / 2;
-                
-                centerUtmX = mapMidX; 
-                centerUtmY = mapMidY;
-                zoomLevel = 1.0;
-                statusDisplay.innerText = "Accuracy: --m [MAP AREA MODE]"; statusDisplay.style.color = "#FFFF00";
+                if (TFW.isLoaded) {
+                    isTracking = false; offsetX = 0; offsetY = 0;
+                    const mapMidX = TFW.originX + (mapImg.width * TFW.pixelSizeX) / 2;
+                    const mapMidY = TFW.originY + (mapImg.height * TFW.pixelSizeY) / 2;
+                    centerUtmX = mapMidX; centerUtmY = mapMidY;
+                    zoomLevel = 1.0;
+                    statusDisplay.innerText = "Accuracy: --m [MAP AREA MODE]"; statusDisplay.style.color = "#FFFF00";
+                }
             } else {
                 mapSyncBtn.innerText = "地図: 非表示"; mapSyncBtn.classList.remove('active');
                 if (hasGPS) {
@@ -207,22 +182,13 @@
             const currentLatLng = utm54ToLatLng(finalCenter.x, finalCenter.y);
             displayMGRS(currentLatLng.lat, currentLatLng.lon);
 
-            // --- 地図画像描画 ---
             if (showMap && mapImg.complete && TFW.isLoaded) {
-                const dxMeters = TFW.originX - finalCenter.x; 
-                const dyMeters = TFW.originY - finalCenter.y;
-
-                const imgOffsetXOnScreen = centerX + (dxMeters / zoomLevel); 
-                const imgOffsetYOnScreen = centerY - (dyMeters / zoomLevel);
-                const drawWidth = (mapImg.width * Math.abs(TFW.pixelSizeX)) / zoomLevel; 
-                const drawHeight = (mapImg.height * Math.abs(TFW.pixelSizeY)) / zoomLevel;
-                
-                ctx.save(); 
-                ctx.drawImage(mapImg, imgOffsetXOnScreen, imgOffsetYOnScreen, drawWidth, drawHeight); 
-                ctx.restore();
+                const dxMeters = TFW.originX - finalCenter.x; const dyMeters = TFW.originY - finalCenter.y;
+                const imgOffsetXOnScreen = centerX + (dxMeters / zoomLevel); const imgOffsetYOnScreen = centerY - (dyMeters / zoomLevel);
+                const drawWidth = (mapImg.width * Math.abs(TFW.pixelSizeX)) / zoomLevel; const drawHeight = (mapImg.height * Math.abs(TFW.pixelSizeY)) / zoomLevel;
+                ctx.save(); ctx.drawImage(mapImg, imgOffsetXOnScreen, imgOffsetYOnScreen, drawWidth, drawHeight); ctx.restore();
             }
 
-            // --- グリッド線 ---
             const gridPixelSize = 100 / zoomLevel; 
             ctx.strokeStyle = showMap ? 'rgba(255,255,255,0.15)' : '#111111'; ctx.lineWidth = 1;
             if (gridPixelSize > 6) {
@@ -234,7 +200,6 @@
                 for (let y = startY - gridPixelSize; y > 0; y -= gridPixelSize) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
             }
 
-            // 中央レティクル
             const crossSize = 30; ctx.strokeStyle = '#FF0000'; ctx.lineWidth = 2;
             ctx.beginPath(); ctx.moveTo(centerX, centerY - crossSize); ctx.lineTo(centerX, centerY + crossSize); ctx.stroke();
             ctx.beginPath(); ctx.moveTo(centerX - crossSize, centerY); ctx.lineTo(centerX + crossSize, centerY); ctx.stroke();
@@ -242,10 +207,13 @@
 
         window.addEventListener('resize', resizeCanvas);
 
-        // --- 操作処理 (ダブルタップ＆ドラッグ対応) ---
+        // --- 操作処理 (ダブルタップ＆ドラッグ: ワンフィンガーズーム完全統合版) ---
         let isDragging = false; let startX = 0; let startY = 0; 
         let startTouchDist = 0; let startZoom = 1.0;
-        let lastTapTime = 0; let isOneFingerZooming = false; let zoomStartY = 0;
+        
+        let lastTapTime = 0;
+        let isOneFingerZooming = false;
+        let zoomStartY = 0;
 
         function getTouchDistance(touches) {
             const dx = touches[0].clientX - touches[1].clientX; const dy = touches[0].clientY - touches[1].clientY;
@@ -255,25 +223,31 @@
         function pointerDown(e) {
             if (sideMenu.classList.contains('open')) { sideMenu.classList.remove('open'); return; }
             
+            // 2本指ピンチ操作
             if (e.touches && e.touches.length === 2) { 
                 isDragging = false; isOneFingerZooming = false;
                 startTouchDist = getTouchDistance(e.touches); startZoom = zoomLevel; 
                 return; 
             }
             
+            // 1本指操作
             if (e.touches && e.touches.length === 1) {
                 const currentTime = new Date().getTime();
                 const tapLength = currentTime - lastTapTime;
+                
                 if (tapLength < 300 && tapLength > 0) {
                     // ダブルタップ・アンド・ホールド成立
                     e.preventDefault();
-                    isDragging = false; isOneFingerZooming = true;
+                    isDragging = false;
+                    isOneFingerZooming = true;
                     
                     const final = getFinalCenterUtm();
                     centerUtmX = final.x; centerUtmY = final.y;
                     offsetX = 0; offsetY = 0;
+
                     zoomStartY = e.touches[0].clientY;
                     startZoom = zoomLevel;
+                    
                     lastTapTime = 0;
                     return;
                 }
@@ -289,16 +263,20 @@
         }
 
         function pointerMove(e) {
+            // ワンフィンガーズーム処理
             if (isOneFingerZooming && e.touches && e.touches.length === 1) {
                 const currentY = e.touches[0].clientY;
                 const diffY = currentY - zoomStartY; 
-                // スライド倍率の感度微調整
-                const scaleFactor = 1 + (diffY / 150); 
+                
+                // 上にドラッグで拡大(ズームイン)、下にドラッグで縮小(ズームアウト)
+                const scaleFactor = 1 + (diffY / 200); 
                 zoomLevel = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, startZoom * scaleFactor));
+                
                 drawScreen();
                 return;
             }
 
+            // ピンチズーム処理
             if (e.touches && e.touches.length === 2) {
                 if (startTouchDist === 0) return;
                 const currentDist = getTouchDistance(e.touches);
@@ -307,6 +285,7 @@
                 drawScreen(); return;
             }
             
+            // 通常ドラッグ処理
             if (!isDragging) return;
             const clientX = e.touches ? e.touches[0].clientX : e.clientX;
             const clientY = e.touches ? e.touches[0].clientY : e.clientY;
@@ -322,7 +301,8 @@
                 centerUtmX = final.x; centerUtmY = final.y;
                 offsetX = 0; offsetY = 0;
             }
-            isDragging = false; isOneFingerZooming = false; 
+            isDragging = false;
+            isOneFingerZooming = false; 
             if (e.touches && e.touches.length < 2) startTouchDist = 0; 
         }
 
