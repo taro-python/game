@@ -319,6 +319,10 @@
 
             // --- 地図描画 ---
             if (showMap && mapImg.complete && TFW.isLoaded) {
+                // 縮小・拡大時の画質向上設定（アンチエイリアス高品質化）
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
+
                 const centerCoord = getCenterCoordinates();
 
                 const diffLon = centerCoord.lon - TFW.originLon;
@@ -378,10 +382,10 @@
         let isDragging = false;
         let startX = 0;
         let startY = 0;
-        let startTouchDist = 0; // ピンチ開始時の2本指の距離
-        let startZoom = 1.0;    // ピンチ開始時の倍率
+        let startTouchDist = 0; 
+        let startZoom = 1.0;    
 
-        // ワンフィンガーズーム用の追加変数
+        // ワンフィンガーズーム用変数
         let lastTapTime = 0;
         let isOneFingerZooming = false;
         let zoomStartY = 0;
@@ -402,6 +406,14 @@
             if (e.touches && e.touches.length === 2) {
                 isDragging = false; 
                 isOneFingerZooming = false;
+                
+                // 赤十字（画面中央）の場所を基準にズームを開始するため、現在の座標を固定
+                const lockedCenter = getCenterCoordinates();
+                baseLat = lockedCenter.lat;
+                baseLon = lockedCenter.lon;
+                offsetX = 0;
+                offsetY = 0;
+
                 startTouchDist = getTouchDistance(e.touches);
                 startZoom = zoomLevel;
                 return;
@@ -417,6 +429,14 @@
                     e.preventDefault();
                     isDragging = false;
                     isOneFingerZooming = true;
+
+                    // 【重要】赤十字（画面中央）の場所を基準に拡大縮小するため、中心座標をここでロック
+                    const lockedCenter = getCenterCoordinates();
+                    baseLat = lockedCenter.lat;
+                    baseLon = lockedCenter.lon;
+                    offsetX = 0;
+                    offsetY = 0;
+
                     zoomStartY = e.touches[0].clientY;
                     startZoom = zoomLevel;
                     lastTapTime = 0;
@@ -437,12 +457,12 @@
         }
 
         function pointerMove(e) {
-            // ワンフィンガーズーム（ダブルタップ後の上下ドラッグ移動による拡大縮小）
+            // 赤十字を基準にしたワンフィンガーズーム
             if (isOneFingerZooming && e.touches && e.touches.length === 1) {
                 const currentY = e.touches[0].clientY;
                 const diffY = currentY - zoomStartY; 
                 
-                // 上にドラッグで拡大、下にドラッグで縮小。感度調整のため200で除算
+                // 上にドラッグで拡大、下にドラッグで縮小
                 const scaleFactor = 1 - (diffY / 200); 
                 zoomLevel = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, startZoom * scaleFactor));
                 
@@ -452,7 +472,7 @@
                 return;
             }
 
-            // 2本指ピンチズーム
+            // 赤十字を基準にした2本指ピンチズーム
             if (e.touches && e.touches.length === 2) {
                 if (startTouchDist === 0) return;
                 const currentDist = getTouchDistance(e.touches);
@@ -488,9 +508,16 @@
             }
         }
 
-        // PC用のマウスホイールでのズーム処理
+        // PC用のマウスホイールでのズーム処理（こちらも赤十字基準を維持）
         canvas.addEventListener('wheel', (e) => {
             e.preventDefault();
+            
+            const lockedCenter = getCenterCoordinates();
+            baseLat = lockedCenter.lat;
+            baseLon = lockedCenter.lon;
+            offsetX = 0;
+            offsetY = 0;
+
             const zoomFactor = 1.1;
             if (e.deltaY < 0) {
                 zoomLevel = Math.min(MAX_ZOOM, zoomLevel * zoomFactor);
