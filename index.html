@@ -27,7 +27,6 @@
             font-family: 'Courier New', Courier, monospace;
         }
         
-        /* メインキャンバス */
         canvas {
             display: block;
             width: 100%;
@@ -42,7 +41,6 @@
             cursor: grabbing;
         }
         
-        /* 座標表示（右上） */
         #info-overlay {
             position: absolute;
             top: 15px;
@@ -64,7 +62,6 @@
             color: #888888;
         }
 
-        /* 現在地に戻るボタン（左下） */
         #recenter-btn {
             position: absolute;
             bottom: 20px;
@@ -89,7 +86,6 @@
             color: #000000;
         }
 
-        /* ☰ ハンバーガーボタン（左上・最前面） */
         #menu-toggle {
             position: absolute;
             top: 15px;
@@ -109,7 +105,6 @@
             align-items: center;
         }
         
-        /* サイドメニュー本体 */
         #side-menu {
             position: absolute;
             top: 0;
@@ -141,7 +136,6 @@
             letter-spacing: 1px;
         }
         
-        /* トグルボタン（赤＝オフ、緑＝オン） */
         .switch-btn {
             background-color: #111111;
             color: #ff3b30;
@@ -186,11 +180,9 @@
     <button id="recenter-btn" title="現在地に戻る">◎</button>
 
     <script>
-        // --- kamifurano1のファイル設定 ---
         const FILE_IMAGE = 'kamifurano1.jpg';
         const FILE_TFW = 'kamifurano1.tfw';
 
-        // TFWワールドファイルの自動解析データ
         let TFW = {
             pixelSizeX: 0,
             pixelSizeY: 0,
@@ -199,11 +191,9 @@
             isLoaded: false
         };
 
-        // 地図画像の読み込み
         const mapImg = new Image();
         mapImg.src = FILE_IMAGE;
 
-        // TFWファイルを自動取得して解析
         async function loadTFW() {
             try {
                 const response = await fetch(FILE_TFW);
@@ -227,8 +217,7 @@
 
         loadTFW();
 
-        // --- 状態管理変数 ---
-        let baseLat = 43.4581; // 初期位置
+        let baseLat = 43.4581; 
         let baseLon = 142.4682;
         let gpsLat = 0;
         let gpsLon = 0;
@@ -241,9 +230,9 @@
         let offsetY = 0;
 
         // --- ズーム（拡大縮小）用変数 ---
-        let zoomLevel = 1.0;          // 現在の倍率（1.0 = 等倍）
-        const MIN_ZOOM = 0.1;         // 最小縮小
-        const MAX_ZOOM = 5.0;         // 最大拡大
+        let zoomLevel = 1.0;          
+        const MIN_ZOOM = 0.5;         // 【変更】これ以上縮小できないように制限（スクショ2枚目の画質を維持）
+        const MAX_ZOOM = 5.0;         
 
         const METERS_PER_PIXEL = 1; 
         const DEGREE_PER_METER = 1 / 111320; 
@@ -251,7 +240,6 @@
         const canvas = document.getElementById('screenCanvas');
         const ctx = canvas.getContext('2d');
 
-        // UI処理
         const menuToggle = document.getElementById('menu-toggle');
         const sideMenu = document.getElementById('side-menu');
         const mapSyncBtn = document.getElementById('map-sync-btn');
@@ -261,7 +249,6 @@
             sideMenu.classList.toggle('open');
         });
 
-        // 地図ボタンを押したときの挙動
         mapSyncBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             showMap = !showMap;
@@ -269,7 +256,6 @@
                 mapSyncBtn.innerText = "地図: 表示中";
                 mapSyncBtn.classList.add('active');
                 
-                // 地図中心に自動的にジャンプ
                 if (TFW.isLoaded) {
                     isTracking = false; 
                     offsetX = 0;
@@ -300,7 +286,6 @@
             drawScreen();
         }
 
-        // ズーム倍率を考慮して、中央の十字が指す緯度経度を逆算する
         function getCenterCoordinates() {
             const latOffset = ((offsetY / zoomLevel) * METERS_PER_PIXEL) * DEGREE_PER_METER;
             const lonOffset = -((offsetX / zoomLevel) * METERS_PER_PIXEL) * DEGREE_PER_METER / Math.cos(baseLat * Math.PI / 180);
@@ -317,9 +302,8 @@
             const centerX = canvas.width / 2;
             const centerY = canvas.height / 2;
 
-            // --- 地図描画 ---
             if (showMap && mapImg.complete && TFW.isLoaded) {
-                // 縮小・拡大時の画質向上設定（アンチエイリアス高品質化）
+                // 縮小した際も文字や等高線をクッキリ残す設定
                 ctx.imageSmoothingEnabled = true;
                 ctx.imageSmoothingQuality = 'high';
 
@@ -333,7 +317,6 @@
 
                 const degreePerPixelOnScreen = DEGREE_PER_METER * METERS_PER_PIXEL;
                 
-                // 画面スケールにズーム倍率（zoomLevel）を乗算する
                 const scaleX = Math.abs(TFW.pixelSizeX / degreePerPixelOnScreen) * zoomLevel;
                 const scaleY = Math.abs(TFW.pixelSizeY / degreePerPixelOnScreen) * zoomLevel;
 
@@ -349,7 +332,6 @@
                 ctx.restore();
             }
 
-            // --- グリッド線（ズームに応じて線の間隔も変化） ---
             const gridSize = 40 * zoomLevel; 
             ctx.strokeStyle = showMap ? 'rgba(255,255,255,0.15)' : '#111111'; 
             ctx.lineWidth = 1;
@@ -357,17 +339,15 @@
             const startX = offsetX % gridSize;
             const startY = offsetY % gridSize;
 
-            // 縮小しすぎた時に線が細かくなりすぎないようガード
             if (gridSize > 5) {
                 for (let x = startX; x < canvas.width; x += gridSize) {
                     ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
                 }
                 for (let y = startY; y < canvas.height; y += gridSize) {
-                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.height); ctx.stroke();
                 }
             }
 
-            // --- 真ん中の赤十字 ---
             const crossSize = 30; 
             ctx.strokeStyle = '#FF0000'; 
             ctx.lineWidth = 2;
@@ -378,14 +358,13 @@
 
         window.addEventListener('resize', resizeCanvas);
 
-        // --- ドラッグおよびマルチタッチ（ピンチズーム）操作 ＋ ワンフィンガーズーム ---
+        // --- 操作処理 ---
         let isDragging = false;
         let startX = 0;
         let startY = 0;
         let startTouchDist = 0; 
         let startZoom = 1.0;    
 
-        // ワンフィンガーズーム用変数
         let lastTapTime = 0;
         let isOneFingerZooming = false;
         let zoomStartY = 0;
@@ -396,46 +375,44 @@
             return Math.sqrt(dx * dx + dy * dy);
         }
 
+        function lockCenterCoordinates() {
+            const lockedCenter = getCenterCoordinates();
+            baseLat = lockedCenter.lat;
+            baseLon = lockedCenter.lon;
+            offsetX = 0;
+            offsetY = 0;
+        }
+
         function pointerDown(e) {
             if (sideMenu.classList.contains('open')) {
                 sideMenu.classList.remove('open');
                 return;
             }
 
-            // マルチタッチ（2本指＝ピンチズーム操作）
+            // 2本指ピンチズーム開始
             if (e.touches && e.touches.length === 2) {
                 isDragging = false; 
                 isOneFingerZooming = false;
                 
-                // 赤十字（画面中央）の場所を基準にズームを開始するため、現在の座標を固定
-                const lockedCenter = getCenterCoordinates();
-                baseLat = lockedCenter.lat;
-                baseLon = lockedCenter.lon;
-                offsetX = 0;
-                offsetY = 0;
+                lockCenterCoordinates(); // 赤十字を基準固定
 
                 startTouchDist = getTouchDistance(e.touches);
                 startZoom = zoomLevel;
                 return;
             }
 
-            // シングルタッチ（1本指またはマウス）
+            // 1本指またはマウス
             if (e.touches && e.touches.length === 1) {
                 const currentTime = new Date().getTime();
                 const tapLength = currentTime - lastTapTime;
                 
-                // ダブルタップ（ホールド）判定
+                // ダブルタップホールド（ワンフィンガーズーム開始）
                 if (tapLength < 300 && tapLength > 0) {
                     e.preventDefault();
                     isDragging = false;
                     isOneFingerZooming = true;
 
-                    // 【重要】赤十字（画面中央）の場所を基準に拡大縮小するため、中心座標をここでロック
-                    const lockedCenter = getCenterCoordinates();
-                    baseLat = lockedCenter.lat;
-                    baseLon = lockedCenter.lon;
-                    offsetX = 0;
-                    offsetY = 0;
+                    lockCenterCoordinates(); // 赤十字を基準固定
 
                     zoomStartY = e.touches[0].clientY;
                     startZoom = zoomLevel;
@@ -445,7 +422,7 @@
                 lastTapTime = currentTime;
             }
 
-            // 通常のドラッグ移動
+            // 通常のドラッグ
             if (!isOneFingerZooming) {
                 isDragging = true;
                 isTracking = false; 
@@ -457,12 +434,11 @@
         }
 
         function pointerMove(e) {
-            // 赤十字を基準にしたワンフィンガーズーム
+            // 赤十字基準のワンフィンガーズーム
             if (isOneFingerZooming && e.touches && e.touches.length === 1) {
                 const currentY = e.touches[0].clientY;
                 const diffY = currentY - zoomStartY; 
                 
-                // 上にドラッグで拡大、下にドラッグで縮小
                 const scaleFactor = 1 - (diffY / 200); 
                 zoomLevel = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, startZoom * scaleFactor));
                 
@@ -472,7 +448,7 @@
                 return;
             }
 
-            // 赤十字を基準にした2本指ピンチズーム
+            // 赤十字基準のピンチズーム
             if (e.touches && e.touches.length === 2) {
                 if (startTouchDist === 0) return;
                 const currentDist = getTouchDistance(e.touches);
@@ -485,7 +461,7 @@
                 return;
             }
 
-            // 1本指ドラッグ（通常移動）
+            // ドラッグ移動
             if (!isDragging) return;
             const clientX = e.touches ? e.touches[0].clientX : e.clientX;
             const clientY = e.touches ? e.touches[0].clientY : e.clientY;
@@ -508,15 +484,10 @@
             }
         }
 
-        // PC用のマウスホイールでのズーム処理（こちらも赤十字基準を維持）
         canvas.addEventListener('wheel', (e) => {
             e.preventDefault();
             
-            const lockedCenter = getCenterCoordinates();
-            baseLat = lockedCenter.lat;
-            baseLon = lockedCenter.lon;
-            offsetX = 0;
-            offsetY = 0;
+            lockCenterCoordinates(); // マウスホイール時も赤十字固定
 
             const zoomFactor = 1.1;
             if (e.deltaY < 0) {
@@ -615,10 +586,8 @@
         });
 
         mapImg.onload = () => { drawScreen(); };
-
         resizeCanvas();
 
-        // --- PWA用サービスワーカー ---
         if ('serviceWorker' in navigator) {
             const swCode = `
                 self.addEventListener('install', (e) => self.skipWaiting());
