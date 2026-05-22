@@ -12,20 +12,150 @@
     <script src="https://cdn.jsdelivr.net/npm/mgrs@1.0.0/dist/mgrs.js"></script>
 
     <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
-        body, html { width: 100%; height: 100%; overflow: hidden; background-color: #000000; font-family: monospace; }
-        canvas { display: block; width: 100%; height: 100%; position: absolute; top: 0; left: 0; z-index: 1; }
-        #info-overlay { position: absolute; top: 15px; right: 15px; color: #00FF00; text-align: right; font-size: 16px; font-weight: bold; z-index: 10; background-color: rgba(0, 0, 0, 0.7); padding: 10px; border-radius: 5px; border: 1px solid #003300; pointer-events: none; }
-        #status { font-size: 12px; color: #888888; }
-        #recenter-btn { position: absolute; bottom: 20px; left: 20px; z-index: 10; background-color: rgba(0, 0, 0, 0.8); color: #00FF00; border: 1px solid #00FF00; padding: 12px; border-radius: 50%; font-size: 18px; width: 50px; height: 50px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000000;
+            font-family: 'Courier New', Courier, monospace;
+        }
         
-        #menu-toggle { position: absolute; top: 15px; left: 15px; z-index: 100; background-color: rgba(0, 0, 0, 0.8); color: #00FF00; border: 1px solid #00FF00; padding: 10px; border-radius: 5px; font-size: 24px; cursor: pointer; width: 45px; height: 45px; display: flex; justify-content: center; align-items: center; }
-        #side-menu { position: absolute; top: 0; left: -280px; width: 270px; height: 100%; background-color: rgba(10, 10, 10, 0.95); border-right: 2px solid #003300; z-index: 50; transition: left 0.3s ease; padding-top: 80px; padding-left: 20px; padding-right: 20px; }
-        #side-menu.open { left: 0 !important; }
-        .menu-item { margin-bottom: 25px; }
-        .menu-label { color: #888888; font-size: 12px; margin-bottom: 10px; display: block; }
-        .switch-btn { background-color: #111111; color: #ff3b30; border: 1px solid #ff3b30; padding: 12px 15px; width: 100%; border-radius: 5px; font-weight: bold; cursor: pointer; text-align: center; }
-        .switch-btn.active { color: #00FF00; border: 1px solid #00FF00; background-color: rgba(0, 255, 0, 0.1); }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+            cursor: grab;
+        }
+        canvas:active {
+            cursor: grabbing;
+        }
+        
+        #info-overlay {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            color: #00FF00;
+            text-align: right;
+            font-size: 16px;
+            font-weight: bold;
+            line-height: 1.4;
+            z-index: 10;
+            background-color: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 5px;
+            border: 1px solid #003300;
+            pointer-events: none;
+        }
+        #status {
+            font-size: 12px;
+            color: #888888;
+        }
+
+        #recenter-btn {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            z-index: 10;
+            background-color: rgba(0, 0, 0, 0.8);
+            color: #00FF00;
+            border: 1px solid #00FF00;
+            padding: 12px;
+            border-radius: 50%;
+            font-size: 18px;
+            width: 50px;
+            height: 50px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 0 10px rgba(0,255,0,0.3);
+        }
+        #recenter-btn:active {
+            background-color: #00FF00;
+            color: #000000;
+        }
+
+        #menu-toggle {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            z-index: 100;
+            background-color: rgba(0, 0, 0, 0.8);
+            color: #00FF00;
+            border: 1px solid #00FF00;
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 24px;
+            cursor: pointer;
+            width: 45px;
+            height: 45px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        #side-menu {
+            position: absolute;
+            top: 0;
+            left: -260px; 
+            width: 250px;
+            height: 100%;
+            background-color: rgba(10, 10, 10, 0.95);
+            border-right: 2px solid #003300;
+            z-index: 50; 
+            transition: left 0.3s ease;
+            padding-top: 80px;
+            padding-left: 20px;
+            padding-right: 20px;
+            box-shadow: 5px 0 15px rgba(0,0,0,0.5);
+        }
+        
+        #side-menu.open {
+            left: 0 !important;
+        }
+        
+        .menu-item {
+            margin-bottom: 25px;
+        }
+        .menu-label {
+            color: #888888;
+            font-size: 12px;
+            margin-bottom: 10px;
+            display: block;
+            letter-spacing: 1px;
+        }
+        
+        .switch-btn {
+            background-color: #111111;
+            color: #ff3b30;
+            border: 1px solid #ff3b30;
+            padding: 12px 15px;
+            width: 100%;
+            border-radius: 5px;
+            font-weight: bold;
+            font-family: inherit;
+            cursor: pointer;
+            text-align: center;
+            outline: none;
+            transition: all 0.2s ease;
+        }
+        .switch-btn.active {
+            color: #00FF00;
+            border: 1px solid #00FF00;
+            background-color: rgba(0, 255, 0, 0.1);
+            box-shadow: 0 0 10px rgba(0,255,0,0.2);
+        }
     </style>
 </head>
 <body>
@@ -34,8 +164,8 @@
 
     <div id="side-menu">
         <div class="menu-item">
-            <span class="menu-label">地図レイヤ選択</span>
-            <button id="layer-toggle-btn" class="switch-btn active">kamifurano1</button>
+            <span class="menu-label">MAP OVERLAY</span>
+            <button id="map-sync-btn" class="switch-btn">地図: 非表示</button>
         </div>
     </div>
 
@@ -47,51 +177,76 @@
         <div id="status">GPS Loading...</div>
     </div>
 
-    <button id="recenter-btn">◎</button>
+    <button id="recenter-btn" title="現在地に戻る">◎</button>
 
     <script>
-        // --- MapTiler 設定 ---
-        // 先ほど設定していただいたMapTilerのAPIキーがここに自動で適用されます
-        const MAPTILER_KEY = new URLSearchParams(window.location.search).get('key') || ''; 
-        
-        // カスタムタイルのID
-        let activeTilesetId = "019e4e84-8167-7a9b-b"; 
-
+        // --- MapTiler クラウドタイル配信設定 ---
+        const TILE_URL_TEMPLATE = "https://api.maptiler.com/tiles/019e4e84-8167-7a9b-b8b8-b996cd1e5f58/{z}/{x}/{y}.webp?key=huNU1IyPym9PQapsZHJh";
         const TILE_SIZE = 256; 
+        const tileCache = new Map(); // 読み込み済みタイルのキャッシュ用
+
+        // メルカトル座標系（EPSG:3857）の計算定数
         const EARTH_RADIUS = 6378137;
+        const MAX_LATITUDE = 85.0511287798;
 
-        // 基準位置（上富良野演習場）
-        const DEFAULT_LAT = 43.45806; 
-        const DEFAULT_LON = 142.46825;
-
-        let baseLat = DEFAULT_LAT;
-        let baseLon = DEFAULT_LON;
+        // --- 状態管理変数 ---
+        let baseLat = 43.4581; // 上富良野演習場付近の初期位置
+        let baseLon = 142.4682;
         let gpsLat = 0;
         let gpsLon = 0;
         let hasGPS = false;
+
         let isTracking = true; 
+        let showMap = false; 
 
         let offsetX = 0;
         let offsetY = 0;
 
-        // ズーム設定
-        let zoomLevel = 14.0;         
-        const MIN_ZOOM = 11.0; 
-        const MAX_ZOOM = 17.9; 
+        // --- ズーム（拡大縮小）用変数 ---
+        let zoomLevel = 14.0;         // 初期ズームレベル（タイル基準の縮尺に適合）
+        const MIN_ZOOM = 12.0;        // 縮小制限（スクショの綺麗さを保つ限界値）
+        const MAX_ZOOM = 18.0;        // 最大拡大
 
         const canvas = document.getElementById('screenCanvas');
         const ctx = canvas.getContext('2d');
-        const tileCache = new Map();
 
         const menuToggle = document.getElementById('menu-toggle');
         const sideMenu = document.getElementById('side-menu');
-        const layerToggleBtn = document.getElementById('layer-toggle-btn');
+        const mapSyncBtn = document.getElementById('map-sync-btn');
 
-        // メニュー開閉
-        menuToggle.addEventListener('click', (e) => { e.stopPropagation(); sideMenu.classList.toggle('open'); });
-        canvas.addEventListener('touchstart', () => { sideMenu.classList.remove('open'); });
+        menuToggle.addEventListener('click', (e) => {
+            e.stopPropagation();
+            sideMenu.classList.toggle('open');
+        });
 
-        layerToggleBtn.addEventListener('click', () => {
+        mapSyncBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            showMap = !showMap;
+            if (showMap) {
+                mapSyncBtn.innerText = "地図: 表示中";
+                mapSyncBtn.classList.add('active');
+                
+                // 地図の範囲内にジャンプ
+                isTracking = false; 
+                baseLat = 43.4581;
+                baseLon = 142.4682;
+                offsetX = 0;
+                offsetY = 0;
+                zoomLevel = 14.0;
+                
+                statusDisplay.innerText = "Accuracy: --m [MAP AREA MODE]";
+                statusDisplay.style.color = "#FFFF00";
+            } else {
+                mapSyncBtn.innerText = "地図: 非表示";
+                mapSyncBtn.classList.remove('active');
+                if (hasGPS) {
+                    isTracking = true;
+                    baseLat = gpsLat;
+                    baseLon = gpsLon;
+                    offsetX = 0;
+                    offsetY = 0;
+                }
+            }
             drawScreen();
         });
 
@@ -101,45 +256,50 @@
             drawScreen();
         }
 
+        // 緯度経度からウェブメルカトル座標（メートル）への変換
         function lonLatToMeters(lon, lat) {
-            return {
-                x: lon * EARTH_RADIUS * Math.PI / 180,
-                y: Math.log(Math.tan((90 + lat) * Math.PI / 360)) * EARTH_RADIUS
-            };
+            const x = lon * EARTH_RADIUS * Math.PI / 180;
+            let y = Math.log(Math.tan((90 + lat) * Math.PI / 360)) * EARTH_RADIUS;
+            return { x, y };
         }
 
+        // ウェブメルカトル座標（メートル）から緯度経度への変換
         function metersToLonLat(x, y) {
-            return {
-                lon: x / (EARTH_RADIUS * Math.PI / 180),
-                lat: 360 / Math.PI * Math.atan(Math.exp(y / EARTH_RADIUS)) - 90
-            };
+            const lon = x / (EARTH_RADIUS * Math.PI / 180);
+            const lat = 360 / Math.PI * Math.atan(Math.exp(y / EARTH_RADIUS)) - 90;
+            return { lon, lat };
         }
 
+        // 現在の画面中央（赤十字）に対応する正確な緯度経度を取得する
         function getCenterCoordinates() {
             const currentZoom = Math.floor(zoomLevel);
             const scale = Math.pow(2, zoomLevel - currentZoom);
             const resolution = (2 * Math.PI * EARTH_RADIUS) / (TILE_SIZE * Math.pow(2, currentZoom));
             
             const centerMeters = lonLatToMeters(baseLon, baseLat);
-            return metersToLonLat(
-                centerMeters.x - (offsetX / scale) * resolution,
-                centerMeters.y + (offsetY / scale) * resolution
-            );
+            
+            // 画面のドラッグ・ズーム差分をメートル単位に直して適用
+            const dxMeters = -(offsetX / scale) * resolution;
+            const dyMeters = (offsetY / scale) * resolution;
+
+            return metersToLonLat(centerMeters.x + dxMeters, centerMeters.y + dyMeters);
         }
 
+        // タイル画像をメモリに読み込んでキャッシュする関数
         function getTileImage(z, x, y) {
-            // URL引数からキーが取れない場合は、ここに直接記述されたキーを使用するためのフォールバック
-            const key = MAPTILER_KEY || 'ここにあなたのキー'; 
-            const url = `https://api.maptiler.com/tiles/${activeTilesetId}/${z}/${x}/${y}.webp?key=${key}`;
-            
-            if (tileCache.has(url)) {
-                return tileCache.get(url);
+            const tileKey = `${z}_${x}_${y}`;
+            if (tileCache.has(tileKey)) {
+                return tileCache.get(tileKey);
             }
 
             const img = new Image();
-            img.src = url;
-            img.onload = () => { drawScreen(); }; 
-            tileCache.set(url, img);
+            // タイル数がはみ出た場合の境界ループ処理
+            const maxTileIndex = Math.pow(2, z);
+            const wrappedX = (x % maxTileIndex + maxTileIndex) % maxTileIndex;
+
+            img.src = TILE_URL_TEMPLATE.replace('{z}', z).replace('{x}', wrappedX).replace('{y}', y);
+            img.onload = () => { drawScreen(); }; // 読み込み完了時に再描画
+            tileCache.set(tileKey, img);
             return img;
         }
 
@@ -149,104 +309,324 @@
 
             const centerX = canvas.width / 2;
             const centerY = canvas.height / 2;
+
             const centerCoord = getCenterCoordinates();
 
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'high';
+            // --- XYZタイル地図の並べ込み描画 ---
+            if (showMap) {
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high'; // 縮小時もクッキリきれいに見せる設定
 
-            const z = Math.min(17, Math.floor(zoomLevel)); 
-            const scale = Math.pow(2, zoomLevel - z); 
+                const z = Math.floor(zoomLevel); 
+                const fractionZoom = zoomLevel - z;
+                const scale = Math.pow(2, fractionZoom); // 整数ズーム間のなめらかな拡大率
 
-            const totalSizeMeters = 2 * Math.PI * EARTH_RADIUS;
-            const resolution = totalSizeMeters / (TILE_SIZE * Math.pow(2, z));
+                // 地球全体の外周サイズ（メートル単位）
+                const totalSizeMeters = 2 * Math.PI * EARTH_RADIUS;
+                const resolution = totalSizeMeters / (TILE_SIZE * Math.pow(2, z));
 
-            const centerMeters = lonLatToMeters(centerCoord.lon, centerCoord.lat);
-            const centerPixelX = (centerMeters.x + (totalSizeMeters / 2)) / resolution;
-            const centerPixelY = ((totalSizeMeters / 2) - centerMeters.y) / resolution;
-            const centerTileX = Math.floor(centerPixelX / TILE_SIZE);
-            const centerTileY = Math.floor(centerPixelY / TILE_SIZE);
+                const centerMeters = lonLatToMeters(centerCoord.lon, centerCoord.lat);
 
-            ctx.save();
-            ctx.translate(centerX, centerY);
-            ctx.scale(scale, scale);
+                // メルカトル原点（左上端）からのメートル距離
+                const mercatorX = centerMeters.x + (totalSizeMeters / 2);
+                const mercatorY = (totalSizeMeters / 2) - centerMeters.y;
 
-            for (let tx = centerTileX - 3; tx <= centerTileX + 3; tx++) {
-                for (let ty = centerTileY - 3; ty <= centerTileY + 3; ty++) {
-                    if (ty < 0 || ty >= Math.pow(2, z)) continue; 
+                // ピクセル単位の位置に直す
+                const centerPixelX = mercatorX / resolution;
+                const centerPixelY = mercatorY / resolution;
 
-                    const tileImg = getTileImage(z, tx, ty);
-                    if (tileImg && tileImg.complete) {
-                        ctx.drawImage(tileImg, (tx * TILE_SIZE) - centerPixelX, (ty * TILE_SIZE) - centerPixelY, TILE_SIZE, TILE_SIZE);
+                // 描画すべき中心のタイルインデックス
+                const centerTileX = Math.floor(centerPixelX / TILE_SIZE);
+                const centerTileY = Math.floor(centerPixelY / TILE_SIZE);
+
+                // 画面サイズに応じて、中央付近の何枚のタイルを描画するか判定
+                const rangeX = Math.ceil(canvas.width / (TILE_SIZE * scale)) + 1;
+                const rangeY = Math.ceil(canvas.height / (TILE_SIZE * scale)) + 1;
+
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.scale(scale, scale);
+
+                for (let tx = centerTileX - rangeX; tx <= centerTileX + rangeX; tx++) {
+                    for (let ty = centerTileY - rangeY; ty <= centerTileY + rangeY; ty++) {
+                        if (ty < 0 || ty >= Math.pow(2, z)) continue; // 緯度方向の範囲外ガード
+
+                        const tileImg = getTileImage(z, tx, ty);
+                        
+                        // タイルそれぞれの画面内描画位置を計算
+                        const drawX = (tx * TILE_SIZE) - centerPixelX;
+                        const drawY = (ty * TILE_SIZE) - centerPixelY;
+
+                        if (tileImg.complete) {
+                            ctx.drawImage(tileImg, drawX, drawY, TILE_SIZE, TILE_SIZE);
+                        }
                     }
                 }
+                ctx.restore();
             }
-            ctx.restore();
 
-            // グリッド線
-            const gridScale = Math.pow(2, zoomLevel - Math.floor(zoomLevel));
+            // --- グリッド線表示 ---
+            const gridScale = showMap ? Math.pow(2, zoomLevel - Math.floor(zoomLevel)) : 1.0;
             const gridSize = 40 * gridScale;
-            ctx.strokeStyle = 'rgba(255,255,255,0.2)'; 
+            ctx.strokeStyle = showMap ? 'rgba(255,255,255,0.15)' : '#111111'; 
             ctx.lineWidth = 1;
-            for (let x = offsetX % gridSize; x < canvas.width; x += gridSize) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
-            for (let y = offsetY % gridSize; y < canvas.height; y += gridSize) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
 
-            // 中心赤十字
+            const startX = offsetX % gridSize;
+            const startY = offsetY % gridSize;
+
+            if (gridSize > 5) {
+                for (let x = startX; x < canvas.width; x += gridSize) {
+                    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+                }
+                for (let y = startY; y < canvas.height; y += gridSize) {
+                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+                }
+            }
+
+            // --- 中心赤十字マーカー ---
+            const crossSize = 30; 
             ctx.strokeStyle = '#FF0000'; 
             ctx.lineWidth = 2;
-            ctx.beginPath(); ctx.moveTo(centerX, centerY - 30); ctx.lineTo(centerX, centerY + 30); ctx.stroke();
-            ctx.beginPath(); ctx.moveTo(centerX - 30, centerY); ctx.lineTo(centerX + 30, centerY); ctx.stroke();
+
+            ctx.beginPath(); ctx.moveTo(centerX, centerY - crossSize); ctx.lineTo(centerX, centerY + crossSize); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(centerX - crossSize, centerY); ctx.lineTo(centerX + crossSize, centerY); ctx.stroke();
         }
 
         window.addEventListener('resize', resizeCanvas);
 
-        // --- タッチ操作イベント群 ---
-        let isDragging = false, startX = 0, startY = 0, startTouchDist = 0, startZoom = 14.0, lastTapTime = 0, isOneFingerZooming = false, zoomStartY = 0;
-        function lockCenterCoordinates() { const c = getCenterCoordinates(); baseLat = c.lat; baseLon = c.lon; offsetX = 0; offsetY = 0; }
-        
-        canvas.addEventListener('touchstart', (e) => {
-            if (e.touches.length === 2) { lockCenterCoordinates(); startTouchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); startZoom = zoomLevel; return; }
-            if (e.touches.length === 1) {
-                const now = new Date().getTime();
-                if (now - lastTapTime < 300) { e.preventDefault(); isOneFingerZooming = true; lockCenterCoordinates(); zoomStartY = e.touches[0].clientY; startZoom = zoomLevel; lastTapTime = 0; return; }
-                lastTapTime = now; isDragging = true; isTracking = false; startX = e.touches[0].clientX - offsetX; startY = e.touches[0].clientY - offsetY;
-            }
-        }, {passive: false});
-        
-        canvas.addEventListener('touchmove', (e) => {
-            if (isOneFingerZooming) { zoomLevel = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, startZoom - ((e.touches[0].clientY - zoomStartY) / 50))); displayMGRS(getCenterCoordinates().lat, getCenterCoordinates().lon); drawScreen(); return; }
-            if (e.touches.length === 2 && startTouchDist > 0) { zoomLevel = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, startZoom + Math.log2(Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) / startTouchDist))); displayMGRS(getCenterCoordinates().lat, getCenterCoordinates().lon); drawScreen(); return; }
-            if (isDragging) { offsetX = e.touches[0].clientX - startX; offsetY = e.touches[0].clientY - startY; displayMGRS(getCenterCoordinates().lat, getCenterCoordinates().lon); drawScreen(); }
-        }, {passive: false});
-        
-        window.addEventListener('touchend', () => { isDragging = false; isOneFingerZooming = false; });
+        // --- 操作イベント処理（赤十字中心のワンフィンガーズーム等） ---
+        let isDragging = false;
+        let startX = 0;
+        let startY = 0;
+        let startTouchDist = 0; 
+        let startZoom = 14.0;    
 
-        // --- 位置情報取得 ---
+        let lastTapTime = 0;
+        let isOneFingerZooming = false;
+        let zoomStartY = 0;
+
+        function getTouchDistance(touches) {
+            const dx = touches[0].clientX - touches[1].clientX;
+            const dy = touches[0].clientY - touches[1].clientY;
+            return Math.sqrt(dx * dx + dy * dy);
+        }
+
+        function lockCenterCoordinates() {
+            const lockedCenter = getCenterCoordinates();
+            baseLat = lockedCenter.lat;
+            baseLon = lockedCenter.lon;
+            offsetX = 0;
+            offsetY = 0;
+        }
+
+        function pointerDown(e) {
+            if (sideMenu.classList.contains('open')) {
+                sideMenu.classList.remove('open');
+                return;
+            }
+
+            // 2本指ピンチズーム開始
+            if (e.touches && e.touches.length === 2) {
+                isDragging = false; 
+                isOneFingerZooming = false;
+                lockCenterCoordinates(); // 中心座標をロックしてブレを防ぐ
+                startTouchDist = getTouchDistance(e.touches);
+                startZoom = zoomLevel;
+                return;
+            }
+
+            // 1本指またはマウス
+            if (e.touches && e.touches.length === 1) {
+                const currentTime = new Date().getTime();
+                const tapLength = currentTime - lastTapTime;
+                
+                // ダブルタップホールド（ワンフィンガーズーム）
+                if (tapLength < 300 && tapLength > 0) {
+                    e.preventDefault();
+                    isDragging = false;
+                    isOneFingerZooming = true;
+                    lockCenterCoordinates(); // 中心座標を赤十字にロック固定
+                    zoomStartY = e.touches[0].clientY;
+                    startZoom = zoomLevel;
+                    lastTapTime = 0;
+                    return;
+                }
+                lastTapTime = currentTime;
+            }
+
+            // 通常のドラッグ移動
+            if (!isOneFingerZooming) {
+                isDragging = true;
+                isTracking = false; 
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                startX = clientX - offsetX;
+                startY = clientY - offsetY;
+            }
+        }
+
+        function pointerMove(e) {
+            // 赤十字基準のワンフィンガーズーム
+            if (isOneFingerZooming && e.touches && e.touches.length === 1) {
+                const currentY = e.touches[0].clientY;
+                const diffY = currentY - zoomStartY; 
+                // 上へドラッグで拡大、下へドラッグで縮小（感度調整値：40）
+                const zoomDiff = -(diffY / 40); 
+                zoomLevel = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, startZoom + zoomDiff));
+                
+                const center = getCenterCoordinates();
+                displayMGRS(center.lat, center.lon);
+                drawScreen();
+                return;
+            }
+
+            // 赤十字基準のピンチズーム
+            if (e.touches && e.touches.length === 2) {
+                if (startTouchDist === 0) return;
+                const currentDist = getTouchDistance(e.touches);
+                const scale = currentDist / startTouchDist;
+                const zoomDiff = Math.log2(scale);
+                zoomLevel = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, startZoom + zoomDiff));
+                
+                const center = getCenterCoordinates();
+                displayMGRS(center.lat, center.lon);
+                drawScreen();
+                return;
+            }
+
+            // ドラッグ移動
+            if (!isDragging) return;
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            offsetX = clientX - startX;
+            offsetY = clientY - startY;
+
+            const center = getCenterCoordinates();
+            displayMGRS(center.lat, center.lon);
+            
+            statusDisplay.innerText = "Accuracy: --m [FREE MODE]";
+            statusDisplay.style.color = "#FFFF00";
+            drawScreen();
+        }
+
+        function pointerUp(e) { 
+            isDragging = false; 
+            isOneFingerZooming = false;
+            if (e.touches && e.touches.length < 2) {
+                startTouchDist = 0; 
+            }
+        }
+
+        // マウスホイールズーム（PCテスト用）
+        canvas.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            lockCenterCoordinates(); 
+            if (e.deltaY < 0) {
+                zoomLevel = Math.min(MAX_ZOOM, zoomLevel + 0.2);
+            } else {
+                zoomLevel = Math.max(MIN_ZOOM, zoomLevel - 0.2);
+            }
+            const center = getCenterCoordinates();
+            displayMGRS(center.lat, center.lon);
+            drawScreen();
+        }, { passive: false });
+
+        canvas.addEventListener('mousedown', pointerDown);
+        canvas.addEventListener('mousemove', pointerMove);
+        window.addEventListener('mouseup', pointerUp);
+        canvas.addEventListener('touchstart', pointerDown, {passive: false});
+        canvas.addEventListener('touchmove', pointerMove, {passive: false});
+        window.addEventListener('touchend', pointerUp);
+
+        // --- 位置情報取得処理 ---
         const mgrsDisplay = document.getElementById('mgrs-display');
         const altitudeDisplay = document.getElementById('altitude-display');
         const statusDisplay = document.getElementById('status');
         const recenterBtn = document.getElementById('recenter-btn');
 
         if ('geolocation' in navigator) {
-            navigator.geolocation.watchPosition(
-                position => {
-                    gpsLat = position.coords.latitude; gpsLon = position.coords.longitude; hasGPS = true;
-                    if (position.coords.altitude !== null) altitudeDisplay.innerText = `ALT: ${Math.round(position.coords.altitude)} m`;
-                    statusDisplay.innerText = `Accuracy: ±${Math.round(position.coords.accuracy)}m` + (isTracking ? "" : " [FREE MODE]");
-                    statusDisplay.style.color = isTracking ? "#00FF00" : "#FFFF00";
-                    if (isTracking) { baseLat = gpsLat; baseLon = gpsLon; offsetX = 0; offsetY = 0; displayMGRS(baseLat, baseLon); drawScreen(); }
-                },
-                err => { statusDisplay.innerText = `GPS Error: ${err.message}`; statusDisplay.style.color = "#FF0000"; },
-                { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-            );
+            navigator.geolocation.watchPosition(successLocation, errorLocation, {
+                enableHighAccuracy: true, 
+                timeout: 10000,
+                maximumAge: 0
+            });
+        } else {
+            statusDisplay.innerText = "GPS not supported";
+            statusDisplay.style.color = "#FF0000";
+        }
+
+        function successLocation(position) {
+            gpsLat = position.coords.latitude;
+            gpsLon = position.coords.longitude;
+            hasGPS = true;
+            
+            const altitude = position.coords.altitude;
+            if (altitude !== null) {
+                altitudeDisplay.innerText = `ALT: ${Math.round(altitude)} m`;
+            } else {
+                altitudeDisplay.innerText = `ALT: N/A`;
+            }
+
+            const accuracy = position.coords.accuracy;
+            statusDisplay.innerText = `Accuracy: ±${Math.round(accuracy)}m` + (isTracking ? "" : " [FREE MODE]");
+            statusDisplay.style.color = isTracking ? "#00FF00" : "#FFFF00";
+
+            if (isTracking) {
+                baseLat = gpsLat;
+                baseLon = gpsLon;
+                offsetX = 0;
+                offsetY = 0;
+                displayMGRS(baseLat, baseLon);
+                drawScreen();
+            }
+        }
+
+        function errorLocation(err) {
+            statusDisplay.innerText = `Error: ${err.message}`;
+            statusDisplay.style.color = "#FF0000";
+        }
+
+        function displayMGRS(lat, lon) {
+            try {
+                const mgrsCoord = mgrs.forward([lon, lat], 5); 
+                mgrsDisplay.innerText = formatMGRS(mgrsCoord);
+            } catch (err) {
+                mgrsDisplay.innerText = "OUT OF RANGE";
+            }
+        }
+
+        function formatMGRS(mgrsStr) {
+            const match = mgrsStr.match(/^(\d{2}[A-Z])([A-Z]{2})(\d{5})(\d{5})$/);
+            if (match) { return `${match[1]} ${match[2]} ${match[3]} ${match[4]}`; }
+            return mgrsStr;
         }
 
         recenterBtn.addEventListener('click', () => {
-            if (hasGPS) { isTracking = true; zoomLevel = 14.0; baseLat = gpsLat; baseLon = gpsLon; offsetX = 0; offsetY = 0; displayMGRS(baseLat, baseLon); drawScreen(); }
+            if (hasGPS) {
+                isTracking = true;
+                zoomLevel = 14.0; 
+                baseLat = gpsLat;
+                baseLon = gpsLon;
+                offsetX = 0;
+                offsetY = 0;
+                displayMGRS(baseLat, baseLon);
+                drawScreen();
+            } else {
+                alert("GPSを取得中です...");
+            }
         });
 
-        function displayMGRS(lat, lon) { try { const m = mgrs.forward([lon, lat], 5); mgrsDisplay.innerText = m.replace(/^(\d{2}[A-Z])([A-Z]{2})(\d{5})(\d{5})$/, '$1 $2 $3 $4'); } catch(e){} }
-        
         resizeCanvas();
+
+        if ('serviceWorker' in navigator) {
+            const swCode = `
+                self.addEventListener('install', (e) => self.skipWaiting());
+                self.addEventListener('fetch', (e) => e.respondWith(fetch(e.request)));
+            `;
+            const blob = new Blob([swCode], { type: 'text/javascript' });
+            const swUrl = URL.createObjectURL(blob);
+            navigator.serviceWorker.register(swUrl).catch(err => console.error(err));
+        }
     </script>
 </body>
 </html>
