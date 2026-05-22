@@ -108,8 +108,8 @@
         #side-menu {
             position: absolute;
             top: 0;
-            left: -260px; 
-            width: 250px;
+            left: -280px; 
+            width: 270px;
             height: 100%;
             background-color: rgba(10, 10, 10, 0.95);
             border-right: 2px solid #003300;
@@ -119,6 +119,7 @@
             padding-left: 20px;
             padding-right: 20px;
             box-shadow: 5px 0 15px rgba(0,0,0,0.5);
+            overflow-y: auto;
         }
         
         #side-menu.open {
@@ -136,6 +137,35 @@
             letter-spacing: 1px;
         }
         
+        .file-input-wrapper {
+            position: relative;
+            margin-bottom: 15px;
+        }
+        
+        .file-input-btn {
+            display: block;
+            background-color: #00FF00;
+            color: #000000;
+            border: none;
+            padding: 12px 15px;
+            width: 100%;
+            border-radius: 5px;
+            font-weight: bold;
+            font-family: inherit;
+            text-align: center;
+            cursor: pointer;
+        }
+        
+        #folder-select {
+            position: absolute;
+            left: 0;
+            top: 0;
+            opacity: 0;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+        
         .switch-btn {
             background-color: #111111;
             color: #ff3b30;
@@ -149,12 +179,17 @@
             text-align: center;
             outline: none;
             transition: all 0.2s ease;
+            margin-bottom: 10px;
         }
         .switch-btn.active {
             color: #00FF00;
             border: 1px solid #00FF00;
             background-color: rgba(0, 255, 0, 0.1);
             box-shadow: 0 0 10px rgba(0,255,0,0.2);
+        }
+        
+        #map-list-container {
+            margin-top: 10px;
         }
     </style>
 </head>
@@ -164,8 +199,18 @@
 
     <div id="side-menu">
         <div class="menu-item">
-            <span class="menu-label">MAP OVERLAY</span>
-            <button id="map-sync-btn" class="switch-btn">地図: 非表示</button>
+            <span class="menu-label">1. 地図データの読み込み</span>
+            <div class="file-input-wrapper">
+                <button class="file-input-btn">地図フォルダを選択</button>
+                <input type="file" id="folder-select" webkitdirectory directory multiple>
+            </div>
+        </div>
+        
+        <div class="menu-item">
+            <span class="menu-label">2. 地図レイヤの表示切替</span>
+            <button id="map-master-toggle" class="switch-btn">地図: 非表示</button>
+            <div id="map-list-container" style="display: none;">
+                </div>
         </div>
     </div>
 
@@ -180,16 +225,15 @@
     <button id="recenter-btn" title="現在地に戻る">◎</button>
 
     <script>
-        // --- MapTiler配信設定（画像形式トラブルを防ぐため拡張子を自動判定に対応） ---
-        const TILE_URL_TEMPLATE = "https://api.maptiler.com/tiles/019e4e84-8167-7a9b-b8b8-b996cd1e5f58/{z}/{x}/{y}.webp?key=huNU1IyPym9PQapsZHJh";
-        const TILE_URL_FALLBACK = "https://api.maptiler.com/tiles/019e4e84-8167-7a9b-b8b8-b996cd1e5f58/{z}/{x}/{y}.png?key=huNU1IyPym9PQapsZHJh";
+        // --- 内部ストレージのタイル管理オブジェクト ---
+        // 構造: localTileMap["kamifurano1"]["z_x_y"] = "data:image/jpeg;base64,..."
+        const localTileMap = {};
+        let activeMapGroup = "kamifurano1"; // 初期表示グループ
         
         const TILE_SIZE = 256; 
-        const tileCache = new Map();
-
         const EARTH_RADIUS = 6378137;
 
-        // --- 基準位置（上富良野演習場 HATM射場付近のMGRS：54T XP 24996 08960） ---
+        // --- 基準位置（上富良野演習場 HATM射場付近） ---
         const DEFAULT_LAT = 43.45806; 
         const DEFAULT_LON = 142.46825;
 
@@ -205,43 +249,95 @@
         let offsetX = 0;
         let offsetY = 0;
 
-        // --- ズーム範囲制限（引きすぎで真っ白になるのを防ぐ限界値） ---
+        // --- ズーム範囲設定（QGISで切り出した12〜15に完全追従） ---
         let zoomLevel = 14.0;         
-        const MIN_ZOOM = 12.0;        // 縮小限界
-        const MAX_ZOOM = 18.0;        // 拡大限界
+        const MIN_ZOOM = 12.0; // 縮小制限
+        const MAX_ZOOM = 15.9; // 拡大制限（15のタイルを引き伸ばして表示可能）
 
         const canvas = document.getElementById('screenCanvas');
         const ctx = canvas.getContext('2d');
 
         const menuToggle = document.getElementById('menu-toggle');
         const sideMenu = document.getElementById('side-menu');
-        const mapSyncBtn = document.getElementById('map-sync-btn');
+        const folderSelect = document.getElementById('folder-select');
+        const mapMasterToggle = document.getElementById('map-master-toggle');
+        const mapListContainer = document.getElementById('map-list-container');
 
+        // メニュー開閉
         menuToggle.addEventListener('click', (e) => {
             e.stopPropagation();
             sideMenu.classList.toggle('open');
         });
 
-        mapSyncBtn.addEventListener('click', (e) => {
+        // スマホ内のフォルダ読み込み処理
+        folderSelect.addEventListener('change', (e) => {
+            const files = e.target.files;
+            if (files.length === 0) return;
+
+            let loadedCount = 0;
+
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                const pathParts = file.webkitRelativePath.split('/');
+                
+                // パス構造の解析例: Kamifurano/kamifurano1/12/3618/1722.jpg
+                // 配列の後ろからインデックスを特定する
+                if (pathParts.length >= 5) {
+                    const groupName = pathParts[pathParts.length - 5]; // kamifurano1 or kamifurano2
+                    const z = pathParts[pathParts.length - 4];
+                    const x = pathParts[pathParts.length - 3];
+                    const filename = pathParts[pathParts.length - 2]; // 拡張子付きのY座標
+                    const y = filename.split('.')[0]; 
+
+                    if (!localTileMap[groupName]) {
+                        localTileMap[groupName] = {};
+                    }
+
+                    const tileKey = `${z}_${x}_${y}`;
+                    
+                    // ファイルを読み込んでデータURL（ローカルキャッシュ）として格納
+                    const reader = new FileReader();
+                    reader.onload = (event) => {
+                        localTileMap[groupName][tileKey] = event.target.result;
+                        loadedCount++;
+                        
+                        if (loadedCount % 100 === 0 || loadedCount === files.length) {
+                            statusDisplay.innerText = `読み込み中: ${loadedCount}枚のタイル完了`;
+                        }
+                        if (loadedCount === files.length) {
+                            statusDisplay.innerText = "地図データの読み込みが完了しました！";
+                            statusDisplay.style.color = "#00FF00";
+                            buildMapSubMenu();
+                        }
+                    };
+                    reader.readAsDataURL(file);
+                }
+            }
+        });
+
+        // 地図全体の表示・非表示メインスイッチ
+        mapMasterToggle.addEventListener('click', (e) => {
             e.stopPropagation();
             showMap = !showMap;
             if (showMap) {
-                mapSyncBtn.innerText = "地図: 表示中";
-                mapSyncBtn.classList.add('active');
+                mapMasterToggle.innerText = "地図: 表示中";
+                mapMasterToggle.classList.add('active');
+                mapListContainer.style.display = "block";
                 
-                // 【重要】地図がどこかへ吹き飛ぶのを防ぐため、位置とズームを完全にリセット
+                // 地図範囲の中心にジャンプ
                 isTracking = false; 
                 baseLat = DEFAULT_LAT;
                 baseLon = DEFAULT_LON;
                 offsetX = 0;
                 offsetY = 0;
-                zoomLevel = 14.5; // 中間の見やすい倍率で固定開始
+                zoomLevel = 14.0;
                 
                 statusDisplay.innerText = "Accuracy: --m [MAP AREA MODE]";
                 statusDisplay.style.color = "#FFFF00";
             } else {
-                mapSyncBtn.innerText = "地図: 非表示";
-                mapSyncBtn.classList.remove('active');
+                mapMasterToggle.innerText = "地図: 非表示";
+                mapMasterToggle.classList.remove('active');
+                mapListContainer.style.display = "none";
                 if (hasGPS) {
                     isTracking = true;
                     baseLat = gpsLat;
@@ -253,6 +349,31 @@
             displayMGRS(baseLat, baseLon);
             drawScreen();
         });
+
+        // 読み込まれたフォルダ名（kamifurano1, 2）からサブ切り替えボタンを自動生成
+        function buildMapSubMenu() {
+            mapListContainer.innerHTML = "";
+            const groups = Object.keys(localTileMap);
+            
+            if (groups.length > 0) {
+                activeMapGroup = groups[0]; // 最初の1つを初期アクティブにする
+            }
+
+            groups.forEach(group => {
+                const btn = document.createElement('button');
+                btn.className = `switch-btn ${group === activeMapGroup ? 'active' : ''}`;
+                btn.innerText = group;
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    // 他のサブボタンのアクティブを解除
+                    Array.from(mapListContainer.children).forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    activeMapGroup = group;
+                    drawScreen();
+                });
+                mapListContainer.appendChild(btn);
+            });
+        }
 
         function resizeCanvas() {
             canvas.width = window.innerWidth;
@@ -278,35 +399,29 @@
             const resolution = (2 * Math.PI * EARTH_RADIUS) / (TILE_SIZE * Math.pow(2, currentZoom));
             
             const centerMeters = lonLatToMeters(baseLon, baseLat);
-            
             const dxMeters = -(offsetX / scale) * resolution;
             const dyMeters = (offsetY / scale) * resolution;
 
             return metersToLonLat(centerMeters.x + dxMeters, centerMeters.y + dyMeters);
         }
 
-        // タイル読み込み（WebPがコケた場合にPNGを試すフォールバック処理付き）
-        function getTileImage(z, x, y) {
+        // スマホ内から該当するタイル画像を検索して取得する処理
+        const imgElementCache = new Map();
+        function getLocalTileImage(group, z, x, y) {
             const tileKey = `${z}_${x}_${y}`;
-            if (tileCache.has(tileKey)) {
-                return tileCache.get(tileKey);
+            const globalKey = `${group}_${tileKey}`;
+            
+            if (imgElementCache.has(globalKey)) {
+                return imgElementCache.get(globalKey);
+            }
+
+            if (!localTileMap[group] || !localTileMap[group][tileKey]) {
+                return null; // 指定位置にタイル画像がない場合はnull
             }
 
             const img = new Image();
-            const maxTileIndex = Math.pow(2, z);
-            const wrappedX = (x % maxTileIndex + maxTileIndex) % maxTileIndex;
-
-            img.src = TILE_URL_TEMPLATE.replace('{z}', z).replace('{x}', wrappedX).replace('{y}', y);
-            
-            img.onload = () => { drawScreen(); };
-            img.onerror = () => {
-                // もし配信サーバー側がWebP非対応だった場合自動でPNGへ切り替え
-                if (!img.src.includes('.png?')) {
-                    img.src = TILE_URL_FALLBACK.replace('{z}', z).replace('{x}', wrappedX).replace('{y}', y);
-                }
-            };
-
-            tileCache.set(tileKey, img);
+            img.src = localTileMap[group][tileKey];
+            imgElementCache.set(globalKey, img);
             return img;
         }
 
@@ -316,14 +431,13 @@
 
             const centerX = canvas.width / 2;
             const centerY = canvas.height / 2;
-
             const centerCoord = getCenterCoordinates();
 
-            if (showMap) {
+            if (showMap && localTileMap[activeMapGroup]) {
                 ctx.imageSmoothingEnabled = true;
                 ctx.imageSmoothingQuality = 'high';
 
-                const z = Math.floor(zoomLevel); 
+                const z = Math.min(15, Math.floor(zoomLevel)); // 最大ズームタイルである15を基準値にする
                 const fractionZoom = zoomLevel - z;
                 const scale = Math.pow(2, fractionZoom); 
 
@@ -352,11 +466,11 @@
                     for (let ty = centerTileY - rangeY; ty <= centerTileY + rangeY; ty++) {
                         if (ty < 0 || ty >= Math.pow(2, z)) continue; 
 
-                        const tileImg = getTileImage(z, tx, ty);
+                        const tileImg = getLocalTileImage(activeMapGroup, z, tx, ty);
                         const drawX = (tx * TILE_SIZE) - centerPixelX;
                         const drawY = (ty * TILE_SIZE) - centerPixelY;
 
-                        if (tileImg.complete && tileImg.naturalWidth > 0) {
+                        if (tileImg && tileImg.complete) {
                             ctx.drawImage(tileImg, drawX, drawY, TILE_SIZE, TILE_SIZE);
                         }
                     }
@@ -367,7 +481,7 @@
             // グリッド線
             const gridScale = showMap ? Math.pow(2, zoomLevel - Math.floor(zoomLevel)) : 1.0;
             const gridSize = 40 * gridScale;
-            ctx.strokeStyle = showMap ? 'rgba(255,255,255,0.18)' : '#111111'; 
+            ctx.strokeStyle = showMap ? 'rgba(255,255,255,0.2)' : '#111111'; 
             ctx.lineWidth = 1;
 
             const startX = offsetX % gridSize;
@@ -382,7 +496,7 @@
                 }
             }
 
-            // 中心赤十字
+            // 中心赤十字マーカー
             const crossSize = 30; 
             ctx.strokeStyle = '#FF0000'; 
             ctx.lineWidth = 2;
@@ -393,7 +507,7 @@
 
         window.addEventListener('resize', resizeCanvas);
 
-        // --- 操作処理 ---
+        // --- 操作イベント処理（赤十字中心ズーム） ---
         let isDragging = false;
         let startX = 0;
         let startY = 0;
@@ -420,7 +534,12 @@
 
         function pointerDown(e) {
             if (sideMenu.classList.contains('open')) {
-                sideMenu.classList.remove('open');
+                // メニュー外タップ時はメニューを閉じる
+                const rect = sideMenu.getBoundingClientRect();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                if (clientX > rect.right) {
+                    sideMenu.classList.remove('open');
+                }
                 return;
             }
 
@@ -528,7 +647,7 @@
         canvas.addEventListener('touchmove', pointerMove, {passive: false});
         window.addEventListener('touchend', pointerUp);
 
-        // --- 位置取得 ---
+        // --- 位置情報取得 ---
         const mgrsDisplay = document.getElementById('mgrs-display');
         const altitudeDisplay = document.getElementById('altitude-display');
         const statusDisplay = document.getElementById('status');
@@ -594,7 +713,7 @@
         recenterBtn.addEventListener('click', () => {
             if (hasGPS) {
                 isTracking = true;
-                zoomLevel = 14.5; 
+                zoomLevel = 14.0; 
                 baseLat = gpsLat;
                 baseLon = gpsLon;
                 offsetX = 0;
@@ -606,7 +725,6 @@
             }
         });
 
-        // 初回位置設定
         displayMGRS(baseLat, baseLon);
         resizeCanvas();
 
