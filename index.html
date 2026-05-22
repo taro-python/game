@@ -180,44 +180,17 @@
     <button id="recenter-btn" title="現在地に戻る">◎</button>
 
     <script>
-        const FILE_IMAGE = 'kamifurano1.jpg';
-        const FILE_TFW = 'kamifurano1.tfw';
+        // --- MapTiler クラウドタイル配信設定 ---
+        const TILE_URL_TEMPLATE = "https://api.maptiler.com/tiles/019e4e84-8167-7a9b-b8b8-b996cd1e5f58/{z}/{x}/{y}.webp?key=huNU1IyPym9PQapsZHJh";
+        const TILE_SIZE = 256; 
+        const tileCache = new Map(); // 読み込み済みタイルのキャッシュ用
 
-        let TFW = {
-            pixelSizeX: 0,
-            pixelSizeY: 0,
-            originLon: 0,
-            originLat: 0,
-            isLoaded: false
-        };
+        // メルカトル座標系（EPSG:3857）の計算定数
+        const EARTH_RADIUS = 6378137;
+        const MAX_LATITUDE = 85.0511287798;
 
-        const mapImg = new Image();
-        mapImg.src = FILE_IMAGE;
-
-        async function loadTFW() {
-            try {
-                const response = await fetch(FILE_TFW);
-                if (!response.ok) throw new Error("TFW file not found");
-                const text = await response.text();
-                const lines = text.split(/\r?\n/).map(line => line.trim()).filter(line => line.length > 0);
-                
-                if (lines.length >= 6) {
-                    TFW.pixelSizeX = parseFloat(lines[0]); 
-                    TFW.pixelSizeY = parseFloat(lines[3]); 
-                    TFW.originLon = parseFloat(lines[4]);  
-                    TFW.originLat = parseFloat(lines[5]);  
-                    TFW.isLoaded = true;
-                    console.log("TFW Loaded:", TFW);
-                    drawScreen();
-                }
-            } catch (err) {
-                console.error("TFW Load Error:", err);
-            }
-        }
-
-        loadTFW();
-
-        let baseLat = 43.4581; 
+        // --- 状態管理変数 ---
+        let baseLat = 43.4581; // 上富良野演習場付近の初期位置
         let baseLon = 142.4682;
         let gpsLat = 0;
         let gpsLon = 0;
@@ -230,12 +203,9 @@
         let offsetY = 0;
 
         // --- ズーム（拡大縮小）用変数 ---
-        let zoomLevel = 1.0;          
-        const MIN_ZOOM = 0.5;         // 【変更】これ以上縮小できないように制限（スクショ2枚目の画質を維持）
-        const MAX_ZOOM = 5.0;         
-
-        const METERS_PER_PIXEL = 1; 
-        const DEGREE_PER_METER = 1 / 111320; 
+        let zoomLevel = 14.0;         // 初期ズームレベル（タイル基準の縮尺に適合）
+        const MIN_ZOOM = 12.0;        // 縮小制限（スクショの綺麗さを保つ限界値）
+        const MAX_ZOOM = 18.0;        // 最大拡大
 
         const canvas = document.getElementById('screenCanvas');
         const ctx = canvas.getContext('2d');
@@ -256,16 +226,16 @@
                 mapSyncBtn.innerText = "地図: 表示中";
                 mapSyncBtn.classList.add('active');
                 
-                if (TFW.isLoaded) {
-                    isTracking = false; 
-                    offsetX = 0;
-                    offsetY = 0;
-                    baseLat = TFW.originLat;
-                    baseLon = TFW.originLon;
-                    
-                    statusDisplay.innerText = "Accuracy: --m [MAP AREA MODE]";
-                    statusDisplay.style.color = "#FFFF00";
-                }
+                // 地図の範囲内にジャンプ
+                isTracking = false; 
+                baseLat = 43.4581;
+                baseLon = 142.4682;
+                offsetX = 0;
+                offsetY = 0;
+                zoomLevel = 14.0;
+                
+                statusDisplay.innerText = "Accuracy: --m [MAP AREA MODE]";
+                statusDisplay.style.color = "#FFFF00";
             } else {
                 mapSyncBtn.innerText = "地図: 非表示";
                 mapSyncBtn.classList.remove('active');
@@ -286,13 +256,51 @@
             drawScreen();
         }
 
+        // 緯度経度からウェブメルカトル座標（メートル）への変換
+        function lonLatToMeters(lon, lat) {
+            const x = lon * EARTH_RADIUS * Math.PI / 180;
+            let y = Math.log(Math.tan((90 + lat) * Math.PI / 360)) * EARTH_RADIUS;
+            return { x, y };
+        }
+
+        // ウェブメルカトル座標（メートル）から緯度経度への変換
+        function metersToLonLat(x, y) {
+            const lon = x / (EARTH_RADIUS * Math.PI / 180);
+            const lat = 360 / Math.PI * Math.atan(Math.exp(y / EARTH_RADIUS)) - 90;
+            return { lon, lat };
+        }
+
+        // 現在の画面中央（赤十字）に対応する正確な緯度経度を取得する
         function getCenterCoordinates() {
-            const latOffset = ((offsetY / zoomLevel) * METERS_PER_PIXEL) * DEGREE_PER_METER;
-            const lonOffset = -((offsetX / zoomLevel) * METERS_PER_PIXEL) * DEGREE_PER_METER / Math.cos(baseLat * Math.PI / 180);
-            return {
-                lat: baseLat + latOffset,
-                lon: baseLon + lonOffset
-            };
+            const currentZoom = Math.floor(zoomLevel);
+            const scale = Math.pow(2, zoomLevel - currentZoom);
+            const resolution = (2 * Math.PI * EARTH_RADIUS) / (TILE_SIZE * Math.pow(2, currentZoom));
+            
+            const centerMeters = lonLatToMeters(baseLon, baseLat);
+            
+            // 画面のドラッグ・ズーム差分をメートル単位に直して適用
+            const dxMeters = -(offsetX / scale) * resolution;
+            const dyMeters = (offsetY / scale) * resolution;
+
+            return metersToLonLat(centerMeters.x + dxMeters, centerMeters.y + dyMeters);
+        }
+
+        // タイル画像をメモリに読み込んでキャッシュする関数
+        function getTileImage(z, x, y) {
+            const tileKey = `${z}_${x}_${y}`;
+            if (tileCache.has(tileKey)) {
+                return tileCache.get(tileKey);
+            }
+
+            const img = new Image();
+            // タイル数がはみ出た場合の境界ループ処理
+            const maxTileIndex = Math.pow(2, z);
+            const wrappedX = (x % maxTileIndex + maxTileIndex) % maxTileIndex;
+
+            img.src = TILE_URL_TEMPLATE.replace('{z}', z).replace('{x}', wrappedX).replace('{y}', y);
+            img.onload = () => { drawScreen(); }; // 読み込み完了時に再描画
+            tileCache.set(tileKey, img);
+            return img;
         }
 
         function drawScreen() {
@@ -302,37 +310,64 @@
             const centerX = canvas.width / 2;
             const centerY = canvas.height / 2;
 
-            if (showMap && mapImg.complete && TFW.isLoaded) {
-                // 縮小した際も文字や等高線をクッキリ残す設定
+            const centerCoord = getCenterCoordinates();
+
+            // --- XYZタイル地図の並べ込み描画 ---
+            if (showMap) {
                 ctx.imageSmoothingEnabled = true;
-                ctx.imageSmoothingQuality = 'high';
+                ctx.imageSmoothingQuality = 'high'; // 縮小時もクッキリきれいに見せる設定
 
-                const centerCoord = getCenterCoordinates();
+                const z = Math.floor(zoomLevel); 
+                const fractionZoom = zoomLevel - z;
+                const scale = Math.pow(2, fractionZoom); // 整数ズーム間のなめらかな拡大率
 
-                const diffLon = centerCoord.lon - TFW.originLon;
-                const diffLat = centerCoord.lat - TFW.originLat;
+                // 地球全体の外周サイズ（メートル単位）
+                const totalSizeMeters = 2 * Math.PI * EARTH_RADIUS;
+                const resolution = totalSizeMeters / (TILE_SIZE * Math.pow(2, z));
 
-                const imgCenterX = diffLon / TFW.pixelSizeX;
-                const imgCenterY = diffLat / TFW.pixelSizeY;
+                const centerMeters = lonLatToMeters(centerCoord.lon, centerCoord.lat);
 
-                const degreePerPixelOnScreen = DEGREE_PER_METER * METERS_PER_PIXEL;
-                
-                const scaleX = Math.abs(TFW.pixelSizeX / degreePerPixelOnScreen) * zoomLevel;
-                const scaleY = Math.abs(TFW.pixelSizeY / degreePerPixelOnScreen) * zoomLevel;
+                // メルカトル原点（左上端）からのメートル距離
+                const mercatorX = centerMeters.x + (totalSizeMeters / 2);
+                const mercatorY = (totalSizeMeters / 2) - centerMeters.y;
+
+                // ピクセル単位の位置に直す
+                const centerPixelX = mercatorX / resolution;
+                const centerPixelY = mercatorY / resolution;
+
+                // 描画すべき中心のタイルインデックス
+                const centerTileX = Math.floor(centerPixelX / TILE_SIZE);
+                const centerTileY = Math.floor(centerPixelY / TILE_SIZE);
+
+                // 画面サイズに応じて、中央付近の何枚のタイルを描画するか判定
+                const rangeX = Math.ceil(canvas.width / (TILE_SIZE * scale)) + 1;
+                const rangeY = Math.ceil(canvas.height / (TILE_SIZE * scale)) + 1;
 
                 ctx.save();
                 ctx.translate(centerX, centerY);
-                ctx.drawImage(
-                    mapImg, 
-                    -imgCenterX * scaleX, 
-                    -imgCenterY * scaleY, 
-                    mapImg.width * scaleX, 
-                    mapImg.height * scaleY
-                );
+                ctx.scale(scale, scale);
+
+                for (let tx = centerTileX - rangeX; tx <= centerTileX + rangeX; tx++) {
+                    for (let ty = centerTileY - rangeY; ty <= centerTileY + rangeY; ty++) {
+                        if (ty < 0 || ty >= Math.pow(2, z)) continue; // 緯度方向の範囲外ガード
+
+                        const tileImg = getTileImage(z, tx, ty);
+                        
+                        // タイルそれぞれの画面内描画位置を計算
+                        const drawX = (tx * TILE_SIZE) - centerPixelX;
+                        const drawY = (ty * TILE_SIZE) - centerPixelY;
+
+                        if (tileImg.complete) {
+                            ctx.drawImage(tileImg, drawX, drawY, TILE_SIZE, TILE_SIZE);
+                        }
+                    }
+                }
                 ctx.restore();
             }
 
-            const gridSize = 40 * zoomLevel; 
+            // --- グリッド線表示 ---
+            const gridScale = showMap ? Math.pow(2, zoomLevel - Math.floor(zoomLevel)) : 1.0;
+            const gridSize = 40 * gridScale;
             ctx.strokeStyle = showMap ? 'rgba(255,255,255,0.15)' : '#111111'; 
             ctx.lineWidth = 1;
 
@@ -344,10 +379,11 @@
                     ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
                 }
                 for (let y = startY; y < canvas.height; y += gridSize) {
-                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.height); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
                 }
             }
 
+            // --- 中心赤十字マーカー ---
             const crossSize = 30; 
             ctx.strokeStyle = '#FF0000'; 
             ctx.lineWidth = 2;
@@ -358,12 +394,12 @@
 
         window.addEventListener('resize', resizeCanvas);
 
-        // --- 操作処理 ---
+        // --- 操作イベント処理（赤十字中心のワンフィンガーズーム等） ---
         let isDragging = false;
         let startX = 0;
         let startY = 0;
         let startTouchDist = 0; 
-        let startZoom = 1.0;    
+        let startZoom = 14.0;    
 
         let lastTapTime = 0;
         let isOneFingerZooming = false;
@@ -393,9 +429,7 @@
             if (e.touches && e.touches.length === 2) {
                 isDragging = false; 
                 isOneFingerZooming = false;
-                
-                lockCenterCoordinates(); // 赤十字を基準固定
-
+                lockCenterCoordinates(); // 中心座標をロックしてブレを防ぐ
                 startTouchDist = getTouchDistance(e.touches);
                 startZoom = zoomLevel;
                 return;
@@ -406,14 +440,12 @@
                 const currentTime = new Date().getTime();
                 const tapLength = currentTime - lastTapTime;
                 
-                // ダブルタップホールド（ワンフィンガーズーム開始）
+                // ダブルタップホールド（ワンフィンガーズーム）
                 if (tapLength < 300 && tapLength > 0) {
                     e.preventDefault();
                     isDragging = false;
                     isOneFingerZooming = true;
-
-                    lockCenterCoordinates(); // 赤十字を基準固定
-
+                    lockCenterCoordinates(); // 中心座標を赤十字にロック固定
                     zoomStartY = e.touches[0].clientY;
                     startZoom = zoomLevel;
                     lastTapTime = 0;
@@ -422,7 +454,7 @@
                 lastTapTime = currentTime;
             }
 
-            // 通常のドラッグ
+            // 通常のドラッグ移動
             if (!isOneFingerZooming) {
                 isDragging = true;
                 isTracking = false; 
@@ -438,9 +470,9 @@
             if (isOneFingerZooming && e.touches && e.touches.length === 1) {
                 const currentY = e.touches[0].clientY;
                 const diffY = currentY - zoomStartY; 
-                
-                const scaleFactor = 1 - (diffY / 200); 
-                zoomLevel = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, startZoom * scaleFactor));
+                // 上へドラッグで拡大、下へドラッグで縮小（感度調整値：40）
+                const zoomDiff = -(diffY / 40); 
+                zoomLevel = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, startZoom + zoomDiff));
                 
                 const center = getCenterCoordinates();
                 displayMGRS(center.lat, center.lon);
@@ -453,7 +485,8 @@
                 if (startTouchDist === 0) return;
                 const currentDist = getTouchDistance(e.touches);
                 const scale = currentDist / startTouchDist;
-                zoomLevel = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, startZoom * scale));
+                const zoomDiff = Math.log2(scale);
+                zoomLevel = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, startZoom + zoomDiff));
                 
                 const center = getCenterCoordinates();
                 displayMGRS(center.lat, center.lon);
@@ -484,16 +517,14 @@
             }
         }
 
+        // マウスホイールズーム（PCテスト用）
         canvas.addEventListener('wheel', (e) => {
             e.preventDefault();
-            
-            lockCenterCoordinates(); // マウスホイール時も赤十字固定
-
-            const zoomFactor = 1.1;
+            lockCenterCoordinates(); 
             if (e.deltaY < 0) {
-                zoomLevel = Math.min(MAX_ZOOM, zoomLevel * zoomFactor);
+                zoomLevel = Math.min(MAX_ZOOM, zoomLevel + 0.2);
             } else {
-                zoomLevel = Math.max(MIN_ZOOM, zoomLevel / zoomFactor);
+                zoomLevel = Math.max(MIN_ZOOM, zoomLevel - 0.2);
             }
             const center = getCenterCoordinates();
             displayMGRS(center.lat, center.lon);
@@ -507,7 +538,7 @@
         canvas.addEventListener('touchmove', pointerMove, {passive: false});
         window.addEventListener('touchend', pointerUp);
 
-        // --- 位置情報取得 ---
+        // --- 位置情報取得処理 ---
         const mgrsDisplay = document.getElementById('mgrs-display');
         const altitudeDisplay = document.getElementById('altitude-display');
         const statusDisplay = document.getElementById('status');
@@ -573,7 +604,7 @@
         recenterBtn.addEventListener('click', () => {
             if (hasGPS) {
                 isTracking = true;
-                zoomLevel = 1.0; 
+                zoomLevel = 14.0; 
                 baseLat = gpsLat;
                 baseLon = gpsLon;
                 offsetX = 0;
@@ -585,7 +616,6 @@
             }
         });
 
-        mapImg.onload = () => { drawScreen(); };
         resizeCanvas();
 
         if ('serviceWorker' in navigator) {
