@@ -3,311 +3,79 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>MGRS Map Tracker</title>
-    
-    <link rel="manifest" href="data:application/manifest+json,{%22name%22:%22MGRS%20Tracker%22,%22short_name%22:%22MGRS%22,%22start_url%22:%22index.html%22,%22display%22:%22standalone%22,%22background_color%22:%22%23000000%22,%22theme_color%22:%22%23000000%22,%22icons%22:[{%22src%22:%22data:image/svg+xml;utf8,<svg%20xmlns='http://www.w3.org/2000/svg'%20width='192'%20height='192'%20viewBox='0%200%20192%20192'><rect%20width='192'%20height='192'%20fill='black'/><path%20d='M96%2040%20V152%20M40%2096%20H152'%20stroke='red'%20stroke-width='12'/></svg>%22,%22sizes%22:%22192x192%22,%22type%22:%22image/svg+xml%22},{%22src%22:%22data:image/svg+xml;utf8,<svg%20xmlns='http://www.w3.org/2000/svg'%20width='512'%20height='512'%20viewBox='0%200%20512%20512'><rect%20width='512'%20height='512'%20fill='black'/><path%20d='M256%20100%20V412%20M100%20256%20H412'%20stroke='red'%20stroke-width='24'/></svg>%22,%22sizes%22:%22512x512%22,%22type%22:%22image/svg+xml%22}]}">
-    <meta name="theme-color" content="#000000">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    
+    <title>MGRS Local Map</title>
     <script src="https://cdn.jsdelivr.net/npm/mgrs@1.0.0/dist/mgrs.js"></script>
-
     <style>
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-            user-select: none;
-            -webkit-user-select: none;
-        }
-        body, html {
-            width: 100%;
-            height: 100%;
-            overflow: hidden;
-            background-color: #000000;
-            font-family: 'Courier New', Courier, monospace;
-        }
-        
-        canvas {
-            display: block;
-            width: 100%;
-            height: 100%;
-            position: absolute;
-            top: 0;
-            left: 0;
-            z-index: 1;
-            cursor: grab;
-        }
-        canvas:active {
-            cursor: grabbing;
-        }
-        
-        #info-overlay {
-            position: absolute;
-            top: 15px;
-            right: 15px;
-            color: #00FF00;
-            text-align: right;
-            font-size: 16px;
-            font-weight: bold;
-            line-height: 1.4;
-            z-index: 10;
-            background-color: rgba(0, 0, 0, 0.7);
-            padding: 10px;
-            border-radius: 5px;
-            border: 1px solid #003300;
-            pointer-events: none;
-        }
-        #status {
-            font-size: 12px;
-            color: #888888;
-        }
-
-        #recenter-btn {
-            position: absolute;
-            bottom: 20px;
-            left: 20px;
-            z-index: 10;
-            background-color: rgba(0, 0, 0, 0.8);
-            color: #00FF00;
-            border: 1px solid #00FF00;
-            padding: 12px;
-            border-radius: 50%;
-            font-size: 18px;
-            width: 50px;
-            height: 50px;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            box-shadow: 0 0 10px rgba(0,255,0,0.3);
-        }
-        #recenter-btn:active {
-            background-color: #00FF00;
-            color: #000000;
-        }
-
-        #menu-toggle {
-            position: absolute;
-            top: 15px;
-            left: 15px;
-            z-index: 100;
-            background-color: rgba(0, 0, 0, 0.8);
-            color: #00FF00;
-            border: 1px solid #00FF00;
-            padding: 10px;
-            border-radius: 5px;
-            font-size: 24px;
-            cursor: pointer;
-            width: 45px;
-            height: 45px;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-        }
-        
-        #side-menu {
-            position: absolute;
-            top: 0;
-            left: -280px; 
-            width: 270px;
-            height: 100%;
-            background-color: rgba(10, 10, 10, 0.95);
-            border-right: 2px solid #003300;
-            z-index: 50; 
-            transition: left 0.3s ease;
-            padding-top: 80px;
-            padding-left: 20px;
-            padding-right: 20px;
-            box-shadow: 5px 0 15px rgba(0,0,0,0.5);
-            overflow-y: auto;
-        }
-        
-        #side-menu.open {
-            left: 0 !important;
-        }
-        
-        .menu-item {
-            margin-bottom: 25px;
-        }
-        .menu-label {
-            color: #888888;
-            font-size: 12px;
-            margin-bottom: 10px;
-            display: block;
-            letter-spacing: 1px;
-        }
-        
-        .file-input-wrapper {
-            position: relative;
-            margin-bottom: 15px;
-        }
-        
-        .file-input-btn {
-            display: block;
-            background-color: #00FF00;
-            color: #000000;
-            border: none;
-            padding: 12px 15px;
-            width: 100%;
-            border-radius: 5px;
-            font-weight: bold;
-            font-family: inherit;
-            text-align: center;
-            cursor: pointer;
-        }
-        
-        #folder-select {
-            position: absolute;
-            left: 0;
-            top: 0;
-            opacity: 0;
-            width: 100%;
-            height: 100%;
-            cursor: pointer;
-        }
-        
-        .switch-btn {
-            background-color: #111111;
-            color: #ff3b30;
-            border: 1px solid #ff3b30;
-            padding: 12px 15px;
-            width: 100%;
-            border-radius: 5px;
-            font-weight: bold;
-            font-family: inherit;
-            cursor: pointer;
-            text-align: center;
-            outline: none;
-            transition: all 0.2s ease;
-            margin-bottom: 10px;
-        }
-        .switch-btn.active {
-            color: #00FF00;
-            border: 1px solid #00FF00;
-            background-color: rgba(0, 255, 0, 0.1);
-            box-shadow: 0 0 10px rgba(0,255,0,0.2);
-        }
-        
-        #map-list-container {
-            margin-top: 10px;
-        }
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+        body, html { width: 100%; height: 100%; overflow: hidden; background-color: #000000; font-family: monospace; }
+        canvas { display: block; width: 100%; height: 100%; position: absolute; z-index: 1; }
+        #controls { position: absolute; top: 15px; left: 15px; z-index: 10; background: rgba(0,0,0,0.8); padding: 10px; border: 1px solid #00FF00; border-radius: 5px; }
+        .btn { background: #00FF00; color: #000; border: none; padding: 10px; font-weight: bold; border-radius: 3px; cursor: pointer; }
+        #info { position: absolute; top: 15px; right: 15px; color: #00FF00; text-align: right; font-size: 16px; font-weight: bold; z-index: 10; background: rgba(0,0,0,0.8); padding: 10px; border: 1px solid #003300; border-radius: 5px; pointer-events: none; }
     </style>
 </head>
 <body>
 
-    <div id="menu-toggle">☰</div>
-
-    <div id="side-menu">
-        <div class="menu-item">
-            <span class="menu-label">1. 地図データの読み込み</span>
-            <div class="file-input-wrapper">
-                <button class="file-input-btn">地図フォルダを選択</button>
-                <input type="file" id="folder-select" webkitdirectory directory multiple>
-            </div>
-        </div>
-        
-        <div class="menu-item">
-            <span class="menu-label">2. 地図レイヤの表示切替</span>
-            <button id="map-master-toggle" class="switch-btn">地図: 非表示</button>
-            <div id="map-list-container" style="display: none;">
-                </div>
-        </div>
+    <div id="controls">
+        <input type="file" id="folder-select" webkitdirectory directory multiple style="display:none;">
+        <button class="btn" onclick="document.getElementById('folder-select').click()">地図フォルダを選択</button>
     </div>
 
     <canvas id="screenCanvas"></canvas>
     
-    <div id="info-overlay">
-        <div id="mgrs-display">MGRS: ACQUIRING...</div>
-        <div id="altitude-display">ALT: -- m</div>
-        <div id="status">GPS Loading...</div>
+    <div id="info">
+        <div id="mgrs-display">MGRS: 地図を選択してください</div>
+        <div id="status">Ready</div>
     </div>
 
-    <button id="recenter-btn" title="現在地に戻る">◎</button>
-
     <script>
-        // --- 内部ストレージのタイル管理オブジェクト ---
-        // 構造: localTileMap["kamifurano1"]["z_x_y"] = "data:image/jpeg;base64,..."
-        const localTileMap = {};
-        let activeMapGroup = "kamifurano1"; // 初期表示グループ
-        
+        const tileCache = new Map();
         const TILE_SIZE = 256; 
         const EARTH_RADIUS = 6378137;
 
-        // --- 基準位置（上富良野演習場 HATM射場付近） ---
+        // 上富良野演習場 基準位置
         const DEFAULT_LAT = 43.45806; 
         const DEFAULT_LON = 142.46825;
-
-        let baseLat = DEFAULT_LAT;
-        let baseLon = DEFAULT_LON;
-        let gpsLat = 0;
-        let gpsLon = 0;
-        let hasGPS = false;
-
-        let isTracking = true; 
-        let showMap = false; 
-
-        let offsetX = 0;
-        let offsetY = 0;
-
-        // --- ズーム範囲設定（QGISで切り出した12〜15に完全追従） ---
-        let zoomLevel = 14.0;         
-        const MIN_ZOOM = 12.0; // 縮小制限
-        const MAX_ZOOM = 15.9; // 拡大制限（15のタイルを引き伸ばして表示可能）
+        let baseLat = DEFAULT_LAT, baseLon = DEFAULT_LON;
+        let zoomLevel = 14.0;
+        let offsetX = 0, offsetY = 0;
 
         const canvas = document.getElementById('screenCanvas');
         const ctx = canvas.getContext('2d');
+        const statusDisplay = document.getElementById('status');
+        const mgrsDisplay = document.getElementById('mgrs-display');
 
-        const menuToggle = document.getElementById('menu-toggle');
-        const sideMenu = document.getElementById('side-menu');
-        const folderSelect = document.getElementById('folder-select');
-        const mapMasterToggle = document.getElementById('map-master-toggle');
-        const mapListContainer = document.getElementById('map-list-container');
-
-        // メニュー開閉
-        menuToggle.addEventListener('click', (e) => {
-            e.stopPropagation();
-            sideMenu.classList.toggle('open');
-        });
-
-        // スマホ内のフォルダ読み込み処理
-        folderSelect.addEventListener('change', (e) => {
+        // スマホのフォルダから画像データを引っ張る処理（パス判定を大幅に緩くしました）
+        document.getElementById('folder-select').addEventListener('change', (e) => {
             const files = e.target.files;
             if (files.length === 0) return;
 
-            let loadedCount = 0;
-
+            let count = 0;
             for (let i = 0; i < files.length; i++) {
                 const file = files[i];
-                const pathParts = file.webkitRelativePath.split('/');
+                const parts = file.webkitRelativePath.split('/');
                 
-                // パス構造の解析例: Kamifurano/kamifurano1/12/3618/1722.jpg
-                // 配列の後ろからインデックスを特定する
-                if (pathParts.length >= 5) {
-                    const groupName = pathParts[pathParts.length - 5]; // kamifurano1 or kamifurano2
-                    const z = pathParts[pathParts.length - 4];
-                    const x = pathParts[pathParts.length - 3];
-                    const filename = pathParts[pathParts.length - 2]; // 拡張子付きのY座標
-                    const y = filename.split('.')[0]; 
+                // 後ろから3つの要素（ズーム/X/Y.jpg）が揃っていれば全採用
+                if (parts.length >= 3) {
+                    const z = parts[parts.length - 3];
+                    const x = parts[parts.length - 2];
+                    const y = parts[parts.length - 1].split('.')[0];
+                    const key = `${z}_${x}_${y}`;
 
-                    if (!localTileMap[groupName]) {
-                        localTileMap[groupName] = {};
-                    }
-
-                    const tileKey = `${z}_${x}_${y}`;
-                    
-                    // ファイルを読み込んでデータURL（ローカルキャッシュ）として格納
                     const reader = new FileReader();
                     reader.onload = (event) => {
-                        localTileMap[groupName][tileKey] = event.target.result;
-                        loadedCount++;
-                        
-                        if (loadedCount % 100 === 0 || loadedCount === files.length) {
-                            statusDisplay.innerText = `読み込み中: ${loadedCount}枚のタイル完了`;
-                        }
-                        if (loadedCount === files.length) {
-                            statusDisplay.innerText = "地図データの読み込みが完了しました！";
-                            statusDisplay.style.color = "#00FF00";
-                            buildMapSubMenu();
+                        const img = new Image();
+                        img.src = event.target.result;
+                        img.onload = () => drawScreen();
+                        tileCache.set(key, img);
+                        count++;
+                        statusDisplay.innerText = `読込中... (${count}枚)`;
+                        if (count === files.length) {
+                            statusDisplay.innerText = "読込完了！";
+                            // 読み込み終わったら位置を上富良野に強制リセットして表示
+                            baseLat = DEFAULT_LAT; baseLon = DEFAULT_LON; offsetX = 0; offsetY = 0; zoomLevel = 14.0;
+                            displayMGRS(baseLat, baseLon);
+                            drawScreen();
                         }
                     };
                     reader.readAsDataURL(file);
@@ -315,428 +83,80 @@
             }
         });
 
-        // 地図全体の表示・非表示メインスイッチ
-        mapMasterToggle.addEventListener('click', (e) => {
-            e.stopPropagation();
-            showMap = !showMap;
-            if (showMap) {
-                mapMasterToggle.innerText = "地図: 表示中";
-                mapMasterToggle.classList.add('active');
-                mapListContainer.style.display = "block";
-                
-                // 地図範囲の中心にジャンプ
-                isTracking = false; 
-                baseLat = DEFAULT_LAT;
-                baseLon = DEFAULT_LON;
-                offsetX = 0;
-                offsetY = 0;
-                zoomLevel = 14.0;
-                
-                statusDisplay.innerText = "Accuracy: --m [MAP AREA MODE]";
-                statusDisplay.style.color = "#FFFF00";
-            } else {
-                mapMasterToggle.innerText = "地図: 非表示";
-                mapMasterToggle.classList.remove('active');
-                mapListContainer.style.display = "none";
-                if (hasGPS) {
-                    isTracking = true;
-                    baseLat = gpsLat;
-                    baseLon = gpsLon;
-                    offsetX = 0;
-                    offsetY = 0;
-                }
-            }
-            displayMGRS(baseLat, baseLon);
-            drawScreen();
-        });
-
-        // 読み込まれたフォルダ名（kamifurano1, 2）からサブ切り替えボタンを自動生成
-        function buildMapSubMenu() {
-            mapListContainer.innerHTML = "";
-            const groups = Object.keys(localTileMap);
-            
-            if (groups.length > 0) {
-                activeMapGroup = groups[0]; // 最初の1つを初期アクティブにする
-            }
-
-            groups.forEach(group => {
-                const btn = document.createElement('button');
-                btn.className = `switch-btn ${group === activeMapGroup ? 'active' : ''}`;
-                btn.innerText = group;
-                btn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    // 他のサブボタンのアクティブを解除
-                    Array.from(mapListContainer.children).forEach(b => b.classList.remove('active'));
-                    btn.classList.add('active');
-                    activeMapGroup = group;
-                    drawScreen();
-                });
-                mapListContainer.appendChild(btn);
-            });
-        }
-
-        function resizeCanvas() {
-            canvas.width = window.innerWidth;
-            canvas.height = window.innerHeight;
-            drawScreen();
-        }
-
-        function lonLatToMeters(lon, lat) {
-            const x = lon * EARTH_RADIUS * Math.PI / 180;
-            let y = Math.log(Math.tan((90 + lat) * Math.PI / 360)) * EARTH_RADIUS;
-            return { x, y };
-        }
-
-        function metersToLonLat(x, y) {
-            const lon = x / (EARTH_RADIUS * Math.PI / 180);
-            const lat = 360 / Math.PI * Math.atan(Math.exp(y / EARTH_RADIUS)) - 90;
-            return { lon, lat };
-        }
-
-        function getCenterCoordinates() {
-            const currentZoom = Math.floor(zoomLevel);
-            const scale = Math.pow(2, zoomLevel - currentZoom);
-            const resolution = (2 * Math.PI * EARTH_RADIUS) / (TILE_SIZE * Math.pow(2, currentZoom));
-            
-            const centerMeters = lonLatToMeters(baseLon, baseLat);
-            const dxMeters = -(offsetX / scale) * resolution;
-            const dyMeters = (offsetY / scale) * resolution;
-
-            return metersToLonLat(centerMeters.x + dxMeters, centerMeters.y + dyMeters);
-        }
-
-        // スマホ内から該当するタイル画像を検索して取得する処理
-        const imgElementCache = new Map();
-        function getLocalTileImage(group, z, x, y) {
-            const tileKey = `${z}_${x}_${y}`;
-            const globalKey = `${group}_${tileKey}`;
-            
-            if (imgElementCache.has(globalKey)) {
-                return imgElementCache.get(globalKey);
-            }
-
-            if (!localTileMap[group] || !localTileMap[group][tileKey]) {
-                return null; // 指定位置にタイル画像がない場合はnull
-            }
-
-            const img = new Image();
-            img.src = localTileMap[group][tileKey];
-            imgElementCache.set(globalKey, img);
-            return img;
-        }
-
         function drawScreen() {
             ctx.fillStyle = '#000000';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
-
             const centerX = canvas.width / 2;
             const centerY = canvas.height / 2;
             const centerCoord = getCenterCoordinates();
 
-            if (showMap && localTileMap[activeMapGroup]) {
-                ctx.imageSmoothingEnabled = true;
-                ctx.imageSmoothingQuality = 'high';
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
 
-                const z = Math.min(15, Math.floor(zoomLevel)); // 最大ズームタイルである15を基準値にする
-                const fractionZoom = zoomLevel - z;
-                const scale = Math.pow(2, fractionZoom); 
+            const z = Math.min(15, Math.floor(zoomLevel));
+            const scale = Math.pow(2, zoomLevel - z); 
+            const totalSizeMeters = 2 * Math.PI * EARTH_RADIUS;
+            const resolution = totalSizeMeters / (TILE_SIZE * Math.pow(2, z));
+            const centerMeters = lonLatToMeters(centerCoord.lon, centerCoord.lat);
+            const centerPixelX = (centerMeters.x + (totalSizeMeters / 2)) / resolution;
+            const centerPixelY = ((totalSizeMeters / 2) - centerMeters.y) / resolution;
+            const centerTileX = Math.floor(centerPixelX / TILE_SIZE);
+            const centerTileY = Math.floor(centerPixelY / TILE_SIZE);
 
-                const totalSizeMeters = 2 * Math.PI * EARTH_RADIUS;
-                const resolution = totalSizeMeters / (TILE_SIZE * Math.pow(2, z));
+            ctx.save();
+            ctx.translate(centerX, centerY);
+            ctx.scale(scale, scale);
 
-                const centerMeters = lonLatToMeters(centerCoord.lon, centerCoord.lat);
-
-                const mercatorX = centerMeters.x + (totalSizeMeters / 2);
-                const mercatorY = (totalSizeMeters / 2) - centerMeters.y;
-
-                const centerPixelX = mercatorX / resolution;
-                const centerPixelY = mercatorY / resolution;
-
-                const centerTileX = Math.floor(centerPixelX / TILE_SIZE);
-                const centerTileY = Math.floor(centerPixelY / TILE_SIZE);
-
-                const rangeX = Math.ceil(canvas.width / (TILE_SIZE * scale)) + 1;
-                const rangeY = Math.ceil(canvas.height / (TILE_SIZE * scale)) + 1;
-
-                ctx.save();
-                ctx.translate(centerX, centerY);
-                ctx.scale(scale, scale);
-
-                for (let tx = centerTileX - rangeX; tx <= centerTileX + rangeX; tx++) {
-                    for (let ty = centerTileY - rangeY; ty <= centerTileY + rangeY; ty++) {
-                        if (ty < 0 || ty >= Math.pow(2, z)) continue; 
-
-                        const tileImg = getLocalTileImage(activeMapGroup, z, tx, ty);
-                        const drawX = (tx * TILE_SIZE) - centerPixelX;
-                        const drawY = (ty * TILE_SIZE) - centerPixelY;
-
-                        if (tileImg && tileImg.complete) {
-                            ctx.drawImage(tileImg, drawX, drawY, TILE_SIZE, TILE_SIZE);
-                        }
+            for (let tx = centerTileX - 3; tx <= centerTileX + 3; tx++) {
+                for (let ty = centerTileY - 3; ty <= centerTileY + 3; ty++) {
+                    const tileImg = tileCache.get(`${z}_${tx}_${ty}`);
+                    if (tileImg && tileImg.complete) {
+                        ctx.drawImage(tileImg, (tx * TILE_SIZE) - centerPixelX, (ty * TILE_SIZE) - centerPixelY, TILE_SIZE, TILE_SIZE);
                     }
                 }
-                ctx.restore();
             }
+            ctx.restore();
 
-            // グリッド線
-            const gridScale = showMap ? Math.pow(2, zoomLevel - Math.floor(zoomLevel)) : 1.0;
-            const gridSize = 40 * gridScale;
-            ctx.strokeStyle = showMap ? 'rgba(255,255,255,0.2)' : '#111111'; 
-            ctx.lineWidth = 1;
-
-            const startX = offsetX % gridSize;
-            const startY = offsetY % gridSize;
-
-            if (gridSize > 5) {
-                for (let x = startX; x < canvas.width; x += gridSize) {
-                    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
-                }
-                for (let y = startY; y < canvas.height; y += gridSize) {
-                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
-                }
-            }
-
-            // 中心赤十字マーカー
-            const crossSize = 30; 
-            ctx.strokeStyle = '#FF0000'; 
-            ctx.lineWidth = 2;
-
-            ctx.beginPath(); ctx.moveTo(centerX, centerY - crossSize); ctx.lineTo(centerX, centerY + crossSize); ctx.stroke();
-            ctx.beginPath(); ctx.moveTo(centerX - crossSize, centerY); ctx.lineTo(centerX + crossSize, centerY); ctx.stroke();
+            // 中心赤十字
+            ctx.strokeStyle = '#FF0000'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(centerX, centerY - 30); ctx.lineTo(centerX, centerY + 30); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(centerX - 30, centerY); ctx.lineTo(centerX + 30, centerY); ctx.stroke();
         }
 
-        window.addEventListener('resize', resizeCanvas);
-
-        // --- 操作イベント処理（赤十字中心ズーム） ---
-        let isDragging = false;
-        let startX = 0;
-        let startY = 0;
-        let startTouchDist = 0; 
-        let startZoom = 14.0;    
-
-        let lastTapTime = 0;
-        let isOneFingerZooming = false;
-        let zoomStartY = 0;
-
-        function getTouchDistance(touches) {
-            const dx = touches[0].clientX - touches[1].clientX;
-            const dy = touches[0].clientY - touches[1].clientY;
-            return Math.sqrt(dx * dx + dy * dy);
+        function lonLatToMeters(lon, lat) { return { x: lon * EARTH_RADIUS * Math.PI / 180, y: Math.log(Math.tan((90 + lat) * Math.PI / 360)) * EARTH_RADIUS }; }
+        function metersToLonLat(x, y) { return { lon: x / (EARTH_RADIUS * Math.PI / 180), lat: 360 / Math.PI * Math.atan(Math.exp(y / EARTH_RADIUS)) - 90 }; }
+        function getCenterCoordinates() {
+            const z = Math.floor(zoomLevel);
+            const resolution = (2 * Math.PI * EARTH_RADIUS) / (TILE_SIZE * Math.pow(2, z));
+            const centerMeters = lonLatToMeters(baseLon, baseLat);
+            return metersToLonLat(centerMeters.x - (offsetX / Math.pow(2, zoomLevel - z)) * resolution, centerMeters.y + (offsetY / Math.pow(2, zoomLevel - z)) * resolution);
         }
 
-        function lockCenterCoordinates() {
-            const lockedCenter = getCenterCoordinates();
-            baseLat = lockedCenter.lat;
-            baseLon = lockedCenter.lon;
-            offsetX = 0;
-            offsetY = 0;
-        }
-
-        function pointerDown(e) {
-            if (sideMenu.classList.contains('open')) {
-                // メニュー外タップ時はメニューを閉じる
-                const rect = sideMenu.getBoundingClientRect();
-                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-                if (clientX > rect.right) {
-                    sideMenu.classList.remove('open');
-                }
-                return;
+        // ズーム・ドラッグ操作
+        let isDragging = false, startX = 0, startY = 0, startTouchDist = 0, startZoom = 14.0, lastTapTime = 0, isOneFingerZooming = false, zoomStartY = 0;
+        function lockCenterCoordinates() { const c = getCenterCoordinates(); baseLat = c.lat; baseLon = c.lon; offsetX = 0; offsetY = 0; }
+        
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 2) { lockCenterCoordinates(); startTouchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); startZoom = zoomLevel; return; }
+            if (e.touches.length === 1) {
+                const now = new Date().getTime();
+                if (now - lastTapTime < 300) { e.preventDefault(); isOneFingerZooming = true; lockCenterCoordinates(); zoomStartY = e.touches[0].clientY; startZoom = zoomLevel; lastTapTime = 0; return; }
+                lastTapTime = now; isDragging = true; startX = e.touches[0].clientX - offsetX; startY = e.touches[0].clientY - offsetY;
             }
+        }, {passive: false});
+        
+        canvas.addEventListener('touchmove', (e) => {
+            if (isOneFingerZooming) { zoomLevel = Math.max(12, Math.min(15.9, startZoom - ((e.touches[0].clientY - zoomStartY) / 50))); displayMGRS(getCenterCoordinates().lat, getCenterCoordinates().lon); drawScreen(); return; }
+            if (e.touches.length === 2 && startTouchDist > 0) { zoomLevel = Math.max(12, Math.min(15.9, startZoom + Math.log2(Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) / startTouchDist))); displayMGRS(getCenterCoordinates().lat, getCenterCoordinates().lon); drawScreen(); return; }
+            if (isDragging) { offsetX = e.touches[0].clientX - startX; offsetY = e.touches[0].clientY - startY; displayMGRS(getCenterCoordinates().lat, getCenterCoordinates().lon); drawScreen(); }
+        }, {passive: false});
+        
+        window.addEventListener('touchend', () => { isDragging = false; isOneFingerZooming = false; });
 
-            if (e.touches && e.touches.length === 2) {
-                isDragging = false; 
-                isOneFingerZooming = false;
-                lockCenterCoordinates(); 
-                startTouchDist = getTouchDistance(e.touches);
-                startZoom = zoomLevel;
-                return;
-            }
-
-            if (e.touches && e.touches.length === 1) {
-                const currentTime = new Date().getTime();
-                const tapLength = currentTime - lastTapTime;
-                
-                if (tapLength < 300 && tapLength > 0) {
-                    e.preventDefault();
-                    isDragging = false;
-                    isOneFingerZooming = true;
-                    lockCenterCoordinates(); 
-                    zoomStartY = e.touches[0].clientY;
-                    startZoom = zoomLevel;
-                    lastTapTime = 0;
-                    return;
-                }
-                lastTapTime = currentTime;
-            }
-
-            if (!isOneFingerZooming) {
-                isDragging = true;
-                isTracking = false; 
-                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-                startX = clientX - offsetX;
-                startY = clientY - offsetY;
-            }
-        }
-
-        function pointerMove(e) {
-            if (isOneFingerZooming && e.touches && e.touches.length === 1) {
-                const currentY = e.touches[0].clientY;
-                const diffY = currentY - zoomStartY; 
-                const zoomDiff = -(diffY / 50); 
-                zoomLevel = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, startZoom + zoomDiff));
-                
-                const center = getCenterCoordinates();
-                displayMGRS(center.lat, center.lon);
-                drawScreen();
-                return;
-            }
-
-            if (e.touches && e.touches.length === 2) {
-                if (startTouchDist === 0) return;
-                const currentDist = getTouchDistance(e.touches);
-                const scale = currentDist / startTouchDist;
-                const zoomDiff = Math.log2(scale);
-                zoomLevel = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, startZoom + zoomDiff));
-                
-                const center = getCenterCoordinates();
-                displayMGRS(center.lat, center.lon);
-                drawScreen();
-                return;
-            }
-
-            if (!isDragging) return;
-            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-            offsetX = clientX - startX;
-            offsetY = clientY - startY;
-
-            const center = getCenterCoordinates();
-            displayMGRS(center.lat, center.lon);
-            
-            statusDisplay.innerText = "Accuracy: --m [FREE MODE]";
-            statusDisplay.style.color = "#FFFF00";
-            drawScreen();
-        }
-
-        function pointerUp(e) { 
-            isDragging = false; 
-            isOneFingerZooming = false;
-            if (e.touches && e.touches.length < 2) {
-                startTouchDist = 0; 
-            }
-        }
-
-        canvas.addEventListener('wheel', (e) => {
-            e.preventDefault();
-            lockCenterCoordinates(); 
-            if (e.deltaY < 0) {
-                zoomLevel = Math.min(MAX_ZOOM, zoomLevel + 0.2);
-            } else {
-                zoomLevel = Math.max(MIN_ZOOM, zoomLevel - 0.2);
-            }
-            const center = getCenterCoordinates();
-            displayMGRS(center.lat, center.lon);
-            drawScreen();
-        }, { passive: false });
-
-        canvas.addEventListener('mousedown', pointerDown);
-        canvas.addEventListener('mousemove', pointerMove);
-        window.addEventListener('mouseup', pointerUp);
-        canvas.addEventListener('touchstart', pointerDown, {passive: false});
-        canvas.addEventListener('touchmove', pointerMove, {passive: false});
-        window.addEventListener('touchend', pointerUp);
-
-        // --- 位置情報取得 ---
-        const mgrsDisplay = document.getElementById('mgrs-display');
-        const altitudeDisplay = document.getElementById('altitude-display');
-        const statusDisplay = document.getElementById('status');
-        const recenterBtn = document.getElementById('recenter-btn');
-
-        if ('geolocation' in navigator) {
-            navigator.geolocation.watchPosition(successLocation, errorLocation, {
-                enableHighAccuracy: true, 
-                timeout: 10000,
-                maximumAge: 0
-            });
-        } else {
-            statusDisplay.innerText = "GPS not supported";
-            statusDisplay.style.color = "#FF0000";
-        }
-
-        function successLocation(position) {
-            gpsLat = position.coords.latitude;
-            gpsLon = position.coords.longitude;
-            hasGPS = true;
-            
-            const altitude = position.coords.altitude;
-            if (altitude !== null) {
-                altitudeDisplay.innerText = `ALT: ${Math.round(altitude)} m`;
-            } else {
-                altitudeDisplay.innerText = `ALT: N/A`;
-            }
-
-            const accuracy = position.coords.accuracy;
-            statusDisplay.innerText = `Accuracy: ±${Math.round(accuracy)}m` + (isTracking ? "" : " [FREE MODE]");
-            statusDisplay.style.color = isTracking ? "#00FF00" : "#FFFF00";
-
-            if (isTracking) {
-                baseLat = gpsLat;
-                baseLon = gpsLon;
-                offsetX = 0;
-                offsetY = 0;
-                displayMGRS(baseLat, baseLon);
-                drawScreen();
-            }
-        }
-
-        function errorLocation(err) {
-            statusDisplay.innerText = `Error: ${err.message}`;
-            statusDisplay.style.color = "#FF0000";
-        }
-
-        function displayMGRS(lat, lon) {
-            try {
-                const mgrsCoord = mgrs.forward([lon, lat], 5); 
-                mgrsDisplay.innerText = formatMGRS(mgrsCoord);
-            } catch (err) {
-                mgrsDisplay.innerText = "OUT OF RANGE";
-            }
-        }
-
-        function formatMGRS(mgrsStr) {
-            const match = mgrsStr.match(/^(\d{2}[A-Z])([A-Z]{2})(\d{5})(\d{5})$/);
-            if (match) { return `${match[1]} ${match[2]} ${match[3]} ${match[4]}`; }
-            return mgrsStr;
-        }
-
-        recenterBtn.addEventListener('click', () => {
-            if (hasGPS) {
-                isTracking = true;
-                zoomLevel = 14.0; 
-                baseLat = gpsLat;
-                baseLon = gpsLon;
-                offsetX = 0;
-                offsetY = 0;
-                displayMGRS(baseLat, baseLon);
-                drawScreen();
-            } else {
-                alert("GPSを取得中です...");
-            }
-        });
-
-        displayMGRS(baseLat, baseLon);
-        resizeCanvas();
-
-        if ('serviceWorker' in navigator) {
-            const swCode = `
-                self.addEventListener('install', (e) => self.skipWaiting());
-                self.addEventListener('fetch', (e) => e.respondWith(fetch(e.request)));
-            `;
-            const blob = new Blob([swCode], { type: 'text/javascript' });
-            const swUrl = URL.createObjectURL(blob);
-            navigator.serviceWorker.register(swUrl).catch(err => console.error(err));
-        }
+        function displayMGRS(lat, lon) { try { const m = mgrs.forward([lon, lat], 5); mgrsDisplay.innerText = m.replace(/^(\d{2}[A-Z])([A-Z]{2})(\d{5})(\d{5})$/, '$1 $2 $3 $4'); } catch(e){} }
+        window.addEventListener('resize', () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; drawScreen(); });
+        canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+        drawScreen();
     </script>
 </body>
 </html>
