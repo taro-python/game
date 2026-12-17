@@ -350,11 +350,22 @@
             font-size: 22px;
             font-weight: bold;
             text-shadow: 0 0 4px #000, 0 0 8px #000;
-            user-select: none;
-            -webkit-user-select: none;
-            -webkit-touch-callout: none;
         }
         .leaflet-popup-content-wrapper { background: #050f08 !important; color: #5cff9d !important; border: 1px solid #00ff66; border-radius: 6px; }
+        .popup-del-btn {
+            margin-top: 7px;
+            padding: 3px 9px;
+            font-size: 11px;
+            font-family: monospace;
+            color: #ff7b7b;
+            background: rgba(70, 8, 8, 0.65);
+            border: 1px solid #ff5555;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .popup-del-btn:active {
+            background: rgba(130, 14, 14, 0.9);
+        }
 
         @keyframes blink { 0% {opacity:1;} 50% {opacity:0.3;} 100% {opacity:1;} }
     </style>
@@ -425,15 +436,6 @@
         <button id="rot-reset-btn" class="t-btn" type="button" onclick="resetMapRotation()" title="タップで北向き(0°)に戻す">北向</button>
     </div>
 
-    <div id="longpress-delete-panel" class="ext-panel">
-        <div style="font-size:14px; margin-bottom:10px; border-bottom:1px solid rgba(255,90,90,0.6); padding-bottom:6px; color:#ff8a8a;">マーク削除確認</div>
-        <div id="longpress-delete-target" style="font-size:13px; color:#e6ffef; margin:8px 0 16px; line-height:1.5;"></div>
-        <div style="display:flex; gap:10px;">
-            <button class="t-btn" style="position:static; display:block; flex:1; width:auto; color:#ff7777; border-color:#ff5555; border-left-color:#ff3b3b;" onclick="confirmLongPressDelete()">消去</button>
-            <button class="t-btn" style="position:static; display:block; flex:1; width:auto;" onclick="closePanel('longpress-delete-panel')">中止</button>
-        </div>
-    </div>
-
     <div id="plot-select-panel" class="ext-panel">
         <div style="font-size:14px; margin-bottom:10px; border-bottom:1px solid rgba(0,255,102,0.5); padding-bottom:6px;">中心点をマーク</div>
         <label style="font-size:10px; color:#79b88c;">地点名</label>
@@ -482,11 +484,7 @@
         let p2pLine = null;
         let systemInitialized = false;
         let selectedPlotIndex = null;
-        let pendingDeletePlotIndex = null;
-        let suppressNextMarkerClick = false;
 
-        const LONG_PRESS_MS = 550;
-        const LONG_PRESS_MOVE_TOLERANCE_PX = 10;
         const DEFAULT_SELF_COLOR = '#00ff66';
 
         const NFA_RINGS = [
@@ -518,111 +516,6 @@
         }));
         let markersOnMap = [];
         let nfaCirclesOnMap = [];
-
-        function openLongPressDeletePanel(index) {
-            const p = savedPlots[index];
-            if (!p) return;
-            pendingDeletePlotIndex = index;
-            const sym = getSymbolObj(p.symbol);
-            const targetEl = document.getElementById('longpress-delete-target');
-            if (targetEl) {
-                targetEl.innerHTML = `<span style="color:${sym.color}; font-weight:bold;">${sym.glyph} ${p.name}</span><br><small style="color:#8fd4a6;">MGRS: ${p.mgrs}</small><br><br>このマークを削除しますか？`;
-            }
-            document.getElementById('longpress-delete-panel').style.display = 'flex';
-        }
-
-        window.confirmLongPressDelete = () => {
-            if (pendingDeletePlotIndex === null || !savedPlots[pendingDeletePlotIndex]) {
-                closePanel('longpress-delete-panel');
-                return;
-            }
-            const idx = pendingDeletePlotIndex;
-            pendingDeletePlotIndex = null;
-            savedPlots.splice(idx, 1);
-            if (selectedPlotIndex === idx) {
-                selectedPlotIndex = null;
-            } else if (selectedPlotIndex !== null && selectedPlotIndex > idx) {
-                selectedPlotIndex--;
-            }
-            savePlotsToStorage();
-            restorePlots();
-            updateNfaToggleButton();
-            updateSelfMarkerNfaColor();
-            closePanel('longpress-delete-panel');
-        };
-
-        function attachLongPressToMarker(marker, index) {
-            marker.on('add', () => {
-                const el = marker.getElement();
-                if (!el) return;
-
-                let timerId = null;
-                let startX = 0;
-                let startY = 0;
-                let longPressed = false;
-
-                const clearTimer = () => {
-                    if (timerId !== null) {
-                        clearTimeout(timerId);
-                        timerId = null;
-                    }
-                };
-
-                const getPoint = (ev) => {
-                    if (ev.touches && ev.touches.length > 0) {
-                        return { x: ev.touches[0].clientX, y: ev.touches[0].clientY };
-                    }
-                    return { x: ev.clientX, y: ev.clientY };
-                };
-
-                const onStart = (ev) => {
-                    if (ev.touches && ev.touches.length > 1) {
-                        clearTimer();
-                        return;
-                    }
-                    const pt = getPoint(ev);
-                    startX = pt.x;
-                    startY = pt.y;
-                    longPressed = false;
-                    clearTimer();
-
-                    timerId = setTimeout(() => {
-                        longPressed = true;
-                        suppressNextMarkerClick = true;
-                        marker.closePopup();
-                        openLongPressDeletePanel(index);
-                    }, LONG_PRESS_MS);
-                };
-
-                const onMove = (ev) => {
-                    if (timerId === null) return;
-                    if (ev.touches && ev.touches.length > 1) {
-                        clearTimer();
-                        return;
-                    }
-                    const pt = getPoint(ev);
-                    if (Math.hypot(pt.x - startX, pt.y - startY) > LONG_PRESS_MOVE_TOLERANCE_PX) {
-                        clearTimer();
-                    }
-                };
-
-                const onEnd = () => {
-                    clearTimer();
-                    if (longPressed) {
-                        setTimeout(() => { suppressNextMarkerClick = false; }, 250);
-                    }
-                };
-
-                el.addEventListener('touchstart', onStart, { passive: true });
-                el.addEventListener('touchmove', onMove, { passive: true });
-                el.addEventListener('touchend', onEnd, { passive: true });
-                el.addEventListener('touchcancel', onEnd, { passive: true });
-                el.addEventListener('mousedown', onStart);
-                window.addEventListener('mousemove', onMove);
-                window.addEventListener('mouseup', onEnd);
-                el.addEventListener('contextmenu', (e) => e.preventDefault());
-            });
-        }
 
         function getActiveNfaColorForSelf() {
             if (!map || !selfPos) return DEFAULT_SELF_COLOR;
@@ -838,9 +731,20 @@
             if (elC) elC.innerText = text;
         }
 
-        window.closePanel = (id) => {
-            if (id === 'longpress-delete-panel') pendingDeletePlotIndex = null;
-            document.getElementById(id).style.display = 'none';
+        window.closePanel = (id) => document.getElementById(id).style.display = 'none';
+
+        window.deletePlotFromPopup = (i) => {
+            if (i < 0 || i >= savedPlots.length) return;
+            savedPlots.splice(i, 1);
+            if (selectedPlotIndex === i) {
+                selectedPlotIndex = null;
+            } else if (selectedPlotIndex !== null && selectedPlotIndex > i) {
+                selectedPlotIndex--;
+            }
+            savePlotsToStorage();
+            restorePlots();
+            updateNfaToggleButton();
+            updateSelfMarkerNfaColor();
         };
 
         function addMarkerToMap(p, index) {
@@ -852,16 +756,11 @@
                 iconAnchor: [15, 15]
             });
             const marker = L.marker([p.lat, p.lng], { icon: icon }).addTo(map);
-            const nfaNote = (p.symbol === 'pin')
-                ? `<br>NFA(120青/150黄/200赤): ${p.nfaVisible !== false ? '表示中' : '非表示'}`
-                : '';
-            marker.bindPopup(`<b>${sym.glyph} ${p.name}</b><br>MGRS: ${p.mgrs}<br>距離: ${p.dist}${nfaNote}<br><small style="color:#8fd4a6;">長押しで削除選択</small>`);
-            marker.on('click', (e) => {
-                if (suppressNextMarkerClick) {
-                    L.DomEvent.stopPropagation(e);
-                    marker.closePopup();
-                    return;
-                }
+            marker.bindPopup(
+                `<b>${sym.glyph} ${p.name}</b><br>MGRS: ${p.mgrs}<br>距離: ${p.dist}` +
+                `<div><button class="popup-del-btn" type="button" onclick="deletePlotFromPopup(${index})">削除</button></div>`
+            );
+            marker.on('click', () => {
                 selectedPlotIndex = index;
                 updateNfaToggleButton();
             });
@@ -871,7 +770,6 @@
                     updateNfaToggleButton();
                 }
             });
-            attachLongPressToMarker(marker, index);
             markersOnMap.push(marker);
 
             if (p.symbol === 'pin' && p.nfaVisible !== false) {
