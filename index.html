@@ -14,7 +14,7 @@
         html, body {
             background: #000;
             color: #00ff00;
-            font-family: sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace, sans-serif;
             margin: 0;
             padding: 0;
             overflow: hidden;
@@ -40,8 +40,8 @@
             pointer-events: none;
             z-index: 1001;
         }
-        #crosshair::before { content:''; position:absolute; top:21px; left:0; width:44px; height:2px; background:#ff0000; }
-        #crosshair::after { content:''; position:absolute; top:0; left:21px; width:2px; height:44px; background:#ff0000; }
+        #crosshair::before { content:''; position:absolute; top:21px; left:0; width:44px; height:2px; background:#ff2a2a; box-shadow: 0 0 6px rgba(255,42,42,0.7); }
+        #crosshair::after { content:''; position:absolute; top:0; left:21px; width:2px; height:44px; background:#ff2a2a; box-shadow: 0 0 6px rgba(255,42,42,0.7); }
 
         #compass-mini {
             position: absolute;
@@ -50,9 +50,10 @@
             width: 90px;
             height: 90px;
             z-index: 2000;
-            border: 2px solid #00ff00;
+            border: 2px solid rgba(0, 255, 102, 0.85);
             border-radius: 50%;
-            background: rgba(0,0,0,0.78);
+            background: radial-gradient(circle at center, rgba(0, 28, 10, 0.82) 0%, rgba(0, 8, 3, 0.92) 100%);
+            box-shadow: 0 0 14px rgba(0, 255, 102, 0.22), inset 0 0 10px rgba(0, 255, 102, 0.12);
             pointer-events: none;
         }
         #mini-val {
@@ -60,56 +61,12 @@
             bottom: -23px;
             width: 100%;
             text-align: center;
-            color: #00ff00;
+            color: #00ff66;
+            font-family: monospace;
             font-weight: bold;
             font-size: 0.9rem;
-        }
-
-        /* 2指ジェスチャー状態表示＆北戻しボタン */
-        #gesture-status {
-            position: absolute;
-            bottom: calc(44px + env(safe-area-inset-bottom));
-            left: calc(112px + env(safe-area-inset-left));
-            z-index: 2500;
-            background: rgba(0, 20, 0, 0.88);
-            color: #00ff00;
-            border: 1px solid #00ff00;
-            font-family: monospace;
-            font-weight: bold;
-            font-size: 11px;
-            padding: 6px 8px;
-            text-align: center;
-            line-height: 1.25;
-            border-radius: 3px;
-            pointer-events: none;
-        }
-        #gesture-status.lock-rot {
-            background: rgba(70, 50, 0, 0.92);
-            color: #ffff00;
-            border-color: #ffff00;
-        }
-        #gesture-status.lock-zoom {
-            background: rgba(0, 50, 70, 0.92);
-            color: #00ffff;
-            border-color: #00ffff;
-        }
-
-        #rot-reset-btn {
-            position: absolute;
-            bottom: calc(44px + env(safe-area-inset-bottom));
-            left: calc(184px + env(safe-area-inset-left));
-            z-index: 2500;
-            background: rgba(0, 20, 0, 0.88);
-            color: #00ff00;
-            border: 1px solid #00ff00;
-            font-family: monospace;
-            font-weight: bold;
-            font-size: 11px;
-            cursor: pointer;
-            padding: 6px 9px;
-            text-align: center;
-            line-height: 1.25;
-            border-radius: 3px;
+            letter-spacing: 0.06em;
+            text-shadow: 0 0 8px rgba(0, 255, 102, 0.45);
         }
 
         .info-panel {
@@ -117,14 +74,16 @@
             top: calc(10px + env(safe-area-inset-top));
             right: calc(10px + env(safe-area-inset-right));
             z-index: 2000;
-            background: rgba(0,0,0,0.85);
-            padding: 8px 10px;
-            border-radius: 5px;
-            border: 1px solid #00ff00;
-            width: min(255px, calc(100vw - 72px));
-            box-shadow: 0 0 10px rgba(0,255,0,0.2);
+            background: linear-gradient(160deg, rgba(6, 22, 11, 0.88), rgba(2, 10, 5, 0.92));
+            backdrop-filter: blur(6px);
+            padding: 9px 11px;
+            border-radius: 8px;
+            border: 1px solid rgba(0, 255, 102, 0.65);
+            width: min(258px, calc(100vw - 72px));
+            box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55), 0 0 12px rgba(0, 255, 102, 0.16);
         }
         .val {
+            font-family: monospace;
             font-size: 0.9rem;
             font-weight: bold;
             display: flex;
@@ -134,7 +93,14 @@
             gap: 6px;
             white-space: nowrap;
         }
-        .label { font-size: 0.65rem; color: #888; display: block; margin-bottom: 1px; font-weight: bold; }
+        .label {
+            font-size: 0.64rem;
+            color: #79b88c;
+            display: block;
+            margin-bottom: 1px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+        }
 
         #compass-full {
             display: flex;
@@ -145,10 +111,10 @@
             width: 100%;
             padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
         }
-        #face-full { width: 280px; height: 280px; border: 4px solid #00ff00; border-radius: 50%; position: relative; }
+        #face-full { width: 280px; height: 280px; border: 4px solid #00ff66; border-radius: 50%; position: relative; box-shadow: 0 0 24px rgba(0,255,102,0.2); }
 
         /* 針の長さを円の内側に収まるよう修正 */
-        #needle-fixed { width: 4px; height: 140px; background: #ff0000; position: absolute; left: 50%; top: 0; transform: translateX(-50%); z-index: 10; }
+        #needle-fixed { width: 4px; height: 140px; background: #ff2a2a; position: absolute; left: 50%; top: 0; transform: translateX(-50%); z-index: 10; }
 
         /* 方位記号用のスタイル */
         .cardinal {
@@ -162,23 +128,31 @@
             position: absolute;
             top: calc(12px + env(safe-area-inset-top));
             left: calc(14px + env(safe-area-inset-left));
-            font-size: 2rem;
+            width: 38px;
+            height: 38px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.45rem;
             z-index: 4500;
             cursor: pointer;
-            color: #00ff00;
-            line-height: 1;
+            color: #00ff66;
+            background: rgba(5, 20, 10, 0.82);
+            border: 1px solid rgba(0, 255, 102, 0.55);
+            border-radius: 7px;
+            box-shadow: 0 0 10px rgba(0, 255, 102, 0.15);
         }
-        #menu-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 3900; display: none; }
+        #menu-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 3900; display: none; }
         #side-menu {
             position: fixed;
             top: 0;
             left: -270px;
             width: min(260px, 82vw);
             height: 100dvh;
-            background: #111;
+            background: #0b120d;
             z-index: 4000;
-            transition: 0.3s;
-            border-right: 1px solid #00ff00;
+            transition: 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+            border-right: 1px solid rgba(0, 255, 102, 0.65);
             padding-top: env(safe-area-inset-top);
             padding-bottom: env(safe-area-inset-bottom);
             overflow-y: auto;
@@ -201,7 +175,7 @@
         #start-screen {
             position: fixed;
             inset: 0;
-            background: #000;
+            background: radial-gradient(circle at center, #081c0e 0%, #000 100%);
             z-index: 9999;
             display: flex;
             flex-direction: column;
@@ -211,30 +185,60 @@
             padding: 24px;
         }
 
-        /* 右側ボタン群を綺麗に整列 */
+        /* オシャレなタクティカルボタン（右列に統一） */
         .t-btn {
             position: absolute;
             z-index: 3000;
             display: none;
-            background: rgba(0, 20, 0, 0.88);
-            color: #00ff00;
-            border: 1px solid #00ff00;
+            background: linear-gradient(135deg, rgba(10, 38, 18, 0.88), rgba(3, 14, 7, 0.94));
+            backdrop-filter: blur(6px);
+            color: #5cff9d;
+            border: 1px solid rgba(0, 255, 102, 0.65);
+            border-left: 3px solid #00ff66;
             font-family: monospace;
-            font-weight: bold;
-            font-size: 12px;
+            font-weight: 700;
+            font-size: 11.5px;
+            letter-spacing: 0.04em;
             cursor: pointer;
             height: 36px;
             line-height: 34px;
-            padding: 0 8px;
-            width: 78px;
+            padding: 0 10px;
+            width: 84px;
             text-align: center;
-            border-radius: 3px;
+            border-radius: 6px;
+            box-shadow: 0 3px 12px rgba(0, 0, 0, 0.45), 0 0 8px rgba(0, 255, 102, 0.14);
+            transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+            user-select: none;
         }
         .mode-map .t-btn { display: block; }
-        #list-btn   { bottom: calc(44px + env(safe-area-inset-bottom));  right: calc(12px + env(safe-area-inset-right)); }
-        #input-btn  { bottom: calc(86px + env(safe-area-inset-bottom));  right: calc(12px + env(safe-area-inset-right)); }
-        #plot-btn   { bottom: calc(128px + env(safe-area-inset-bottom)); right: calc(12px + env(safe-area-inset-right)); border-width: 2px; line-height: 32px; }
-        #center-btn { bottom: calc(170px + env(safe-area-inset-bottom)); right: calc(12px + env(safe-area-inset-right)); }
+        .t-btn:active {
+            transform: scale(0.95);
+            background: linear-gradient(135deg, rgba(24, 86, 40, 0.95), rgba(8, 32, 15, 0.96));
+            border-color: #b8ffd4;
+            box-shadow: 0 0 14px rgba(0, 255, 102, 0.35);
+        }
+
+        #plot-btn.t-btn {
+            border-color: rgba(120, 255, 175, 0.9);
+            border-left: 3px solid #a6ffca;
+            color: #b8ffd4;
+            background: linear-gradient(135deg, rgba(16, 62, 28, 0.92), rgba(5, 22, 10, 0.95));
+        }
+
+        #rot-reset-btn.t-btn {
+            color: #ffe866;
+            border-color: rgba(255, 220, 75, 0.72);
+            border-left: 3px solid #ffd83b;
+            background: linear-gradient(135deg, rgba(44, 38, 8, 0.9), rgba(16, 14, 4, 0.95));
+            font-size: 11px;
+        }
+
+        /* 右側縦列（上から下へ整列） */
+        #center-btn    { bottom: calc(212px + env(safe-area-inset-bottom)); right: calc(12px + env(safe-area-inset-right)); }
+        #plot-btn      { bottom: calc(170px + env(safe-area-inset-bottom)); right: calc(12px + env(safe-area-inset-right)); }
+        #input-btn     { bottom: calc(128px + env(safe-area-inset-bottom)); right: calc(12px + env(safe-area-inset-right)); }
+        #list-btn      { bottom: calc(86px + env(safe-area-inset-bottom));  right: calc(12px + env(safe-area-inset-right)); }
+        #rot-reset-btn { bottom: calc(44px + env(safe-area-inset-bottom));  right: calc(12px + env(safe-area-inset-right)); }
 
         .ext-panel {
             position: fixed;
@@ -243,26 +247,43 @@
             transform: translate(-50%, -50%);
             width: min(92vw, 360px);
             max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-            background: #050a05;
-            border: 1px solid #00ff00;
+            background: linear-gradient(160deg, #07140b, #030905);
+            border: 1px solid rgba(0, 255, 102, 0.75);
+            border-radius: 10px;
             z-index: 5000;
             display: none;
             flex-direction: column;
             padding: 18px;
-            box-shadow: 0 0 30px rgba(0, 255, 0, 0.3);
-            color: #00ff00;
+            box-shadow: 0 10px 36px rgba(0, 0, 0, 0.75), 0 0 20px rgba(0, 255, 102, 0.2);
+            color: #00ff66;
             overflow-y: auto;
         }
-        .ext-input, .p2p-select { background: #000; color: #00ff00; border: 1px solid #004400; width: 100%; padding: 12px; margin: 10px 0; font-family: monospace; outline: none; }
-        .result-box { background: rgba(0, 30, 0, 0.9); border: 1px solid #00ff00; padding: 15px; margin-top: 10px; }
+        .ext-input, .p2p-select {
+            background: rgba(0, 12, 5, 0.9);
+            color: #5cff9d;
+            border: 1px solid rgba(0, 255, 102, 0.45);
+            border-radius: 6px;
+            width: 100%;
+            padding: 11px 12px;
+            margin: 8px 0 12px;
+            font-family: monospace;
+            outline: none;
+        }
+        .result-box {
+            background: rgba(0, 32, 12, 0.85);
+            border: 1px solid rgba(0, 255, 102, 0.55);
+            border-radius: 8px;
+            padding: 14px;
+            margin-top: 8px;
+        }
         .result-line { display: flex; justify-content: space-between; margin-bottom: 5px; }
-        .result-val { color: #ffff00; font-weight: bold; }
+        .result-val { color: #ffe866; font-weight: bold; }
 
-        .custom-menu-item { cursor: pointer; padding: 15px; border-bottom: 1px solid #003300; color: #00ff00; font-size: 13px; width: 100%; }
+        .custom-menu-item { cursor: pointer; padding: 15px; border-bottom: 1px solid rgba(0, 255, 102, 0.16); color: #5cff9d; font-size: 13px; width: 100%; }
         .log-jump { cursor: pointer; flex-grow: 1; padding-right: 8px; }
-        .direction-marker { width: 0; height: 0; border-left: 10px solid transparent; border-right: 10px solid transparent; border-bottom: 20px solid #00ff00; filter: drop-shadow(0 0 5px #00ff00); transform-origin: center center; }
-        .custom-marker-html { display: flex; align-items: center; justify-content: center; color: #ff0000; font-size: 22px; font-weight: bold; text-shadow: 0 0 4px #000; }
-        .leaflet-popup-content-wrapper { background: #000 !important; color: #00ff00 !important; border: 1px solid #00ff00; border-radius: 0; }
+        .direction-marker { width: 0; height: 0; border-left: 10px solid transparent; border-right: 10px solid transparent; border-bottom: 20px solid #00ff66; filter: drop-shadow(0 0 6px #00ff66); transform-origin: center center; }
+        .custom-marker-html { display: flex; align-items: center; justify-content: center; color: #ff2a2a; font-size: 22px; font-weight: bold; text-shadow: 0 0 4px #000; }
+        .leaflet-popup-content-wrapper { background: #050f08 !important; color: #5cff9d !important; border: 1px solid #00ff66; border-radius: 6px; }
 
         @keyframes blink { 0% {opacity:1;} 50% {opacity:0.3;} 100% {opacity:1;} }
     </style>
@@ -270,24 +291,24 @@
 <body class="mode-compass">
 
     <div id="start-screen" onclick="initSystem()">
-        <h2 style="color:#00ff00; letter-spacing: 4px;">TACTICAL OS LITE</h2>
-        <p style="color:#00ff00; animation: blink 1.5s infinite;">画面をタップしてシステム起動</p>
+        <h2 style="color:#00ff66; letter-spacing: 4px;">TACTICAL OS LITE</h2>
+        <p style="color:#5cff9d; animation: blink 1.5s infinite;">画面をタップしてシステム起動</p>
     </div>
 
     <div id="menu-overlay" onclick="toggleMenu()"></div>
     <div id="menu-btn" onclick="toggleMenu()">&#9776;</div>
     <div id="side-menu">
-        <div style="padding:20px; border-bottom:1px solid #333; font-weight:bold; color:#888;">タクティカルメニュー</div>
+        <div style="padding:20px; border-bottom:1px solid #233; font-weight:bold; color:#79b88c;">タクティカルメニュー</div>
         <div class="custom-menu-item" onclick="switchMode('compass')">＞ コンパスモード</div>
         <div class="custom-menu-item" onclick="switchMode('map')">＞ マップモード</div>
         <div class="custom-menu-item" onclick="toggleMapLayer()">＞ 地図切替: <span id="layer-label">航空写真</span></div>
         <div id="menu-ext-area"></div>
-        <div class="custom-menu-item" onclick="toggleMenu()" style="color:#666;">閉じる</div>
+        <div class="custom-menu-item" onclick="toggleMenu()" style="color:#6c8574;">閉じる</div>
     </div>
 
     <div id="info-compass" class="info-panel">
         <span class="label">現在地 MGRS</span><span id="self-mgrs-c" class="val">GPS待機中...</span>
-        <span class="label">速度</span><span id="speed-val-c" class="val" style="color:#ffff00;">0.0 km/h</span>
+        <span class="label">速度</span><span id="speed-val-c" class="val" style="color:#ffe866;">0.0 km/h</span>
     </div>
 
     <div id="info-map" class="info-panel">
@@ -299,9 +320,9 @@
         <div class="val"><span id="center-mgrs">---</span></div>
         <span class="label">距離 / 速度 / 方位 (中心点まで)</span>
         <div class="val">
-            <span id="range-val" style="color:#ffff00;">0 m</span>
-            <span id="speed-val-m" style="color:#ffff00; font-size:0.78rem;">0.0 km/h</span>
-            <span id="bearing-val" style="color:#00ff00;">0000 MIL</span>
+            <span id="range-val" style="color:#ffe866;">0 m</span>
+            <span id="speed-val-m" style="color:#ffe866; font-size:0.78rem;">0.0 km/h</span>
+            <span id="bearing-val" style="color:#5cff9d;">0000 MIL</span>
         </div>
     </div>
 
@@ -310,7 +331,7 @@
             <div id="needle-fixed"></div>
             <div id="face-full"></div>
         </div>
-        <div id="mil-display-f" style="font-size:3.5rem; margin-top:40px; font-weight:bold;">0000 MIL</div>
+        <div id="mil-display-f" style="font-size:3.5rem; margin-top:40px; font-weight:bold; font-family:monospace;">0000 MIL</div>
     </div>
 
     <div id="map-ui">
@@ -320,46 +341,45 @@
         </div>
         <div id="compass-mini">
             <div id="mini-face-container" style="width:100%; height:100%; position:relative;">
-                <div id="mini-needle" style="width:2px; height:45px; background:#ff0000; position:absolute; left:50%; top:0; transform:translateX(-50%); z-index:10;"></div>
+                <div id="mini-needle" style="width:2px; height:45px; background:#ff2a2a; position:absolute; left:50%; top:0; transform:translateX(-50%); z-index:10;"></div>
                 <div id="mini-face" style="width:100%; height:100%; position:relative;"></div>
             </div>
             <div id="mini-val">0000</div>
         </div>
-        <div id="gesture-status">2指判別<br>FREE</div>
-        <button id="rot-reset-btn" type="button" onclick="resetMapRotation()" title="タップで北向き(0°)に戻す"><span id="rot-deg-label">000</span>°<br>北戻し</button>
         <div id="center-btn" class="t-btn" onclick="recenterMap()">現在地</div>
         <div id="plot-btn" class="t-btn">マーク</div>
         <div id="input-btn" class="t-btn">座標入力</div>
         <div id="list-btn" class="t-btn">ログ</div>
+        <button id="rot-reset-btn" class="t-btn" type="button" onclick="resetMapRotation()" title="タップで北向き(0°)に戻す"><span id="rot-deg-label">000</span>° 北戻し</button>
     </div>
 
     <div id="input-panel" class="ext-panel">
-        <div style="font-size:14px; margin-bottom:15px; border-bottom:1px solid #00ff00; padding-bottom:5px;">手動座標プロット</div>
+        <div style="font-size:14px; margin-bottom:12px; border-bottom:1px solid rgba(0,255,102,0.5); padding-bottom:6px;">手動座標プロット</div>
         <input type="text" id="m-name" class="ext-input" placeholder="名称">
         <input type="text" id="m-coord" class="ext-input" placeholder="MGRS座標">
         <div style="display:flex; gap:10px;">
-            <button class="t-btn" style="position:static; flex:1; width:auto; height:auto; line-height:normal; padding:10px; background:#004400;" onclick="execManualPlot()">決定</button>
-            <button class="t-btn" style="position:static; flex:1; width:auto; height:auto; line-height:normal; padding:10px;" onclick="closePanel('input-panel')">中止</button>
+            <button class="t-btn" style="position:static; display:block; flex:1; width:auto;" onclick="execManualPlot()">決定</button>
+            <button class="t-btn" style="position:static; display:block; flex:1; width:auto;" onclick="closePanel('input-panel')">中止</button>
         </div>
     </div>
 
     <div id="plot-list-panel" class="ext-panel">
-        <div style="font-size:14px; margin-bottom:15px; border-bottom:1px solid #00ff00; padding-bottom:5px;">タクティカルログ</div>
+        <div style="font-size:14px; margin-bottom:12px; border-bottom:1px solid rgba(0,255,102,0.5); padding-bottom:6px;">タクティカルログ</div>
         <div id="plot-list-content" style="overflow-y:auto; flex-grow:1; max-height:55dvh;"></div>
-        <button class="t-btn" style="position:static; width:100%; height:auto; line-height:normal; padding:10px; margin-top:15px;" onclick="closePanel('plot-list-panel')">戻る</button>
+        <button class="t-btn" style="position:static; display:block; width:100%; margin-top:14px;" onclick="closePanel('plot-list-panel')">戻る</button>
     </div>
 
     <div id="p2p-calc-panel" class="ext-panel">
-        <div style="font-size:14px; margin-bottom:15px; border-bottom:1px solid #00ff00; padding-bottom:5px;">2地点間ナビ計算機</div>
-        <label style="font-size:10px;">FROM</label>
+        <div style="font-size:14px; margin-bottom:12px; border-bottom:1px solid rgba(0,255,102,0.5); padding-bottom:6px;">2地点間ナビ計算機</div>
+        <label style="font-size:10px; color:#79b88c;">FROM</label>
         <select id="p2p-from" class="p2p-select"></select>
-        <label style="font-size:10px;">TO</label>
+        <label style="font-size:10px; color:#79b88c;">TO</label>
         <select id="p2p-to" class="p2p-select"></select>
         <div class="result-box">
             <div class="result-line"><span>距離:</span> <span id="res-dist" class="result-val">---</span></div>
             <div class="result-line"><span>方位:</span> <span id="res-azimuth" class="result-val">---</span></div>
         </div>
-        <button class="t-btn" style="position:static; width:100%; height:auto; line-height:normal; padding:10px; margin-top:15px;" onclick="closePanel('p2p-calc-panel')">閉じる</button>
+        <button class="t-btn" style="position:static; display:block; width:100%; margin-top:14px;" onclick="closePanel('p2p-calc-panel')">閉じる</button>
     </div>
 
     <script>
@@ -387,7 +407,7 @@
                 const d = document.createElement('div');
                 d.style.cssText = `position:absolute;width:100%;height:100%;transform:rotate(${i*11.25}deg);`;
                 const t = document.createElement('div');
-                t.style.cssText = `width:${isMini?1:2}px;height:${i%4?(isMini?5:15):(isMini?10:30)}px;background:#00ff00;margin:0 auto;`;
+                t.style.cssText = `width:${isMini?1:2}px;height:${i%4?(isMini?5:15):(isMini?10:30)}px;background:#00ff66;margin:0 auto;`;
                 d.appendChild(t); el.appendChild(d);
             }
         }
@@ -579,34 +599,19 @@
 
             if (p2pLine && map) map.removeLayer(p2pLine);
             if (map) {
-                p2pLine = L.polyline([p1, p2], { color: '#ffff00', weight: 2, dashArray: '6, 6' }).addTo(map);
-            }
-        }
-
-        function setGestureStatusUI(mode) {
-            const el = document.getElementById('gesture-status');
-            if (!el) return;
-            el.classList.remove('lock-rot', 'lock-zoom');
-            if (mode === 'rotate') {
-                el.classList.add('lock-rot');
-                el.innerHTML = '2指判別<br>ROTロック';
-            } else if (mode === 'zoom') {
-                el.classList.add('lock-zoom');
-                el.innerHTML = '2指判別<br>ZOOMロック';
-            } else {
-                el.innerHTML = '2指判別<br>FREE';
+                p2pLine = L.polyline([p1, p2], { color: '#ffe866', weight: 2, dashArray: '6, 6' }).addTo(map);
             }
         }
 
         function setupTwoFingerAutoSplit() {
             const viewport = document.getElementById('map-viewport');
-            const ANGLE_THRESHOLD_DEG = 12; // ひねり角度の判定しきい値
-            const DIST_THRESHOLD_PX = 25;   // ピンチ距離変化の判定しきい値
+            const ANGLE_THRESHOLD_DEG = 12;
+            const DIST_THRESHOLD_PX = 25;
 
             let initialAngle = null;
             let initialDist = null;
             let startRotation = 0;
-            let lockedMode = null; // null | 'rotate' | 'zoom'
+            let lockedMode = null;
 
             const getTouchAngle = (t1, t2) => {
                 return Math.atan2(t2.clientY - t1.clientY, t2.clientX - t1.clientX) * 180 / Math.PI;
@@ -625,7 +630,6 @@
                 initialDist = null;
                 lockedMode = null;
                 if (map && map.touchZoom) map.touchZoom.enable();
-                setGestureStatusUI(null);
             };
 
             viewport.addEventListener('touchstart', (e) => {
@@ -634,7 +638,6 @@
                     initialDist = getTouchDist(e.touches[0], e.touches[1]);
                     startRotation = mapRotationDeg;
                     lockedMode = null;
-                    setGestureStatusUI(null);
                 } else if (e.touches.length > 2) {
                     releaseGestureLock();
                 }
@@ -648,7 +651,6 @@
                 const angleDelta = normalizeAngleDelta(currentAngle - initialAngle);
                 const distDelta = Math.abs(currentDist - initialDist);
 
-                // 未ロック時は、角度変化と距離変化のどちらが先にしきい値を超えたかでモードを固定
                 if (!lockedMode) {
                     const angleRatio = Math.abs(angleDelta) / ANGLE_THRESHOLD_DEG;
                     const distRatio = distDelta / DIST_THRESHOLD_PX;
@@ -656,11 +658,9 @@
                     if (Math.abs(angleDelta) >= ANGLE_THRESHOLD_DEG && angleRatio >= distRatio) {
                         lockedMode = 'rotate';
                         if (map && map.touchZoom) map.touchZoom.disable();
-                        setGestureStatusUI('rotate');
                     } else if (distDelta >= DIST_THRESHOLD_PX && distRatio > angleRatio) {
                         lockedMode = 'zoom';
                         if (map && map.touchZoom) map.touchZoom.enable();
-                        setGestureStatusUI('zoom');
                     }
                 }
 
@@ -777,9 +777,9 @@
         document.getElementById('input-btn').onclick = () => document.getElementById('input-panel').style.display = 'flex';
         document.getElementById('list-btn').onclick = () => {
             document.getElementById('plot-list-content').innerHTML = savedPlots.map((p, i) =>
-                `<div style="border-bottom:1px solid #002200; padding:10px 0; display:flex; justify-content:space-between; align-items:center;">
+                `<div style="border-bottom:1px solid #163320; padding:10px 0; display:flex; justify-content:space-between; align-items:center;">
                     <div class="log-jump" onclick="jumpToPlot(${i})"><b>${p.name}</b><br><small>${p.mgrs}</small></div>
-                    <button onclick="deletePlot(${i})" style="color:red; background:none; border:1px solid red; padding:4px 8px;">消去</button>
+                    <button onclick="deletePlot(${i})" style="color:#ff5555; background:rgba(60,0,0,0.4); border:1px solid #ff5555; border-radius:4px; padding:4px 8px;">消去</button>
                 </div>`
             ).join('');
             document.getElementById('plot-list-panel').style.display = 'flex';
