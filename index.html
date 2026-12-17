@@ -113,10 +113,8 @@
         }
         #face-full { width: 280px; height: 280px; border: 4px solid #00ff66; border-radius: 50%; position: relative; box-shadow: 0 0 24px rgba(0,255,102,0.2); }
 
-        /* 針の長さを円の内側に収まるよう修正 */
         #needle-fixed { width: 4px; height: 140px; background: #ff2a2a; position: absolute; left: 50%; top: 0; transform: translateX(-50%); z-index: 10; }
 
-        /* 方位記号用のスタイル */
         .cardinal {
             position: absolute; width: 100%; height: 100%; top: 0; left: 0;
             display: flex; justify-content: center; font-weight: bold; font-family: monospace; pointer-events: none;
@@ -161,7 +159,6 @@
 
         #map-ui { width: 100%; height: 100%; position: relative; }
         #map-viewport { width: 100%; height: 100%; position: relative; overflow: hidden; background: #111; touch-action: none; }
-        /* 回転時に四隅が切れないよう十分な余白を確保 */
         #map {
             width: 180%;
             height: 180%;
@@ -211,6 +208,9 @@
             user-select: none;
         }
         .mode-map .t-btn { display: block; }
+        .mode-map #nfa-toggle-btn.t-btn { display: none; }
+        .mode-map #nfa-toggle-btn.t-btn.visible { display: block; }
+
         .t-btn:active {
             transform: scale(0.95);
             background: linear-gradient(135deg, rgba(24, 86, 40, 0.95), rgba(8, 32, 15, 0.96));
@@ -233,36 +233,20 @@
             font-size: 11.5px;
         }
 
-        /* 照準点選択時のみ表示するNFA表示オン/オフボタン */
-        #nfa-toggle-btn {
-            position: fixed;
-            bottom: calc(44px + env(safe-area-inset-bottom));
-            left: 50%;
-            transform: translateX(-50%);
-            z-index: 3200;
-            display: none;
-            background: linear-gradient(135deg, rgba(58, 16, 16, 0.92), rgba(22, 5, 5, 0.96));
+        /* 右列：NFAは現在地（bottom: 212px）の上に配置 */
+        #nfa-toggle-btn.t-btn {
+            bottom: calc(254px + env(safe-area-inset-bottom));
+            right: calc(12px + env(safe-area-inset-right));
             color: #ff8a8a;
-            border: 1px solid rgba(255, 90, 90, 0.85);
+            border-color: rgba(255, 90, 90, 0.85);
             border-left: 3px solid #ff3b3b;
-            font-family: monospace;
-            font-weight: 700;
-            font-size: 11px;
-            letter-spacing: 0.03em;
-            cursor: pointer;
-            height: 36px;
-            line-height: 34px;
-            padding: 0 12px;
-            border-radius: 6px;
-            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6), 0 0 12px rgba(255, 59, 59, 0.25);
-            white-space: nowrap;
-            user-select: none;
+            background: linear-gradient(135deg, rgba(58, 16, 16, 0.92), rgba(22, 5, 5, 0.96));
         }
-        #nfa-toggle-btn.nfa-on {
-            background: linear-gradient(135deg, rgba(72, 22, 14, 0.94), rgba(28, 7, 4, 0.97));
+        #nfa-toggle-btn.t-btn.nfa-on {
             color: #ffe866;
             border-color: #ff6644;
             border-left-color: #ff4422;
+            background: linear-gradient(135deg, rgba(72, 22, 14, 0.94), rgba(28, 7, 4, 0.97));
         }
 
         /* 右側縦列（上から下へ整列） */
@@ -433,14 +417,13 @@
             </div>
             <div id="mini-val">0000</div>
         </div>
+        <button id="nfa-toggle-btn" class="t-btn" type="button" onclick="toggleSelectedPinNfa()">NFA</button>
         <div id="center-btn" class="t-btn" onclick="recenterMap()">現在地</div>
         <div id="plot-btn" class="t-btn">マーク</div>
         <div id="input-btn" class="t-btn">座標入力</div>
         <div id="list-btn" class="t-btn">ログ</div>
         <button id="rot-reset-btn" class="t-btn" type="button" onclick="resetMapRotation()" title="タップで北向き(0°)に戻す">北向</button>
     </div>
-
-    <button id="nfa-toggle-btn" type="button" onclick="toggleSelectedPinNfa()">⌖ NFA: ON</button>
 
     <div id="longpress-delete-panel" class="ext-panel">
         <div style="font-size:14px; margin-bottom:10px; border-bottom:1px solid rgba(255,90,90,0.6); padding-bottom:6px; color:#ff8a8a;">マーク削除確認</div>
@@ -504,16 +487,13 @@
 
         const LONG_PRESS_MS = 550;
         const LONG_PRESS_MOVE_TOLERANCE_PX = 10;
-
         const DEFAULT_SELF_COLOR = '#00ff66';
 
-        // 重ねて表示するNFA同心円（外側から描画：200m赤 → 150m黄 → 120m青）
         const NFA_RINGS = [
             { radius: 200, color: '#ff4433', fillColor: '#ff3322', fillOpacity: 0.08, weight: 2 },
             { radius: 150, color: '#ffe866', fillColor: '#ffe866', fillOpacity: 0.09, weight: 2 },
             { radius: 120, color: '#29b6f6', fillColor: '#29b6f6', fillOpacity: 0.11, weight: 2 }
         ];
-        // 内側（120m青 → 150m黄 → 200m赤）の優先順で判定
         const NFA_PRIORITY_RINGS = [...NFA_RINGS].sort((a, b) => a.radius - b.radius);
 
         const MARK_SYMBOLS = [
@@ -697,18 +677,18 @@
             if (!btn) return;
             const isMapMode = document.body.classList.contains('mode-map');
             if (!isMapMode || selectedPlotIndex === null || !savedPlots[selectedPlotIndex]) {
-                btn.style.display = 'none';
+                btn.classList.remove('visible');
                 return;
             }
             const plot = savedPlots[selectedPlotIndex];
             if (plot.symbol !== 'pin') {
-                btn.style.display = 'none';
+                btn.classList.remove('visible');
                 return;
             }
             const isOn = plot.nfaVisible !== false;
-            btn.style.display = 'block';
+            btn.classList.add('visible');
             btn.classList.toggle('nfa-on', isOn);
-            btn.textContent = `⌖ NFA 120青/150黄/200赤 (${plot.name}): ${isOn ? 'ON' : 'OFF'}`;
+            btn.textContent = 'NFA';
         }
 
         window.toggleSelectedPinNfa = () => {
