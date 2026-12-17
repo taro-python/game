@@ -247,12 +247,12 @@
             border-left: 3px solid #ff3b3b;
             font-family: monospace;
             font-weight: 700;
-            font-size: 11.5px;
-            letter-spacing: 0.04em;
+            font-size: 11px;
+            letter-spacing: 0.03em;
             cursor: pointer;
             height: 36px;
             line-height: 34px;
-            padding: 0 14px;
+            padding: 0 12px;
             border-radius: 6px;
             box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6), 0 0 12px rgba(255, 59, 59, 0.25);
             white-space: nowrap;
@@ -422,7 +422,7 @@
         <button id="rot-reset-btn" class="t-btn" type="button" onclick="resetMapRotation()" title="タップで北向き(0°)に戻す">北向</button>
     </div>
 
-    <button id="nfa-toggle-btn" type="button" onclick="toggleSelectedPinNfa()">⌖ NFA 200m: ON</button>
+    <button id="nfa-toggle-btn" type="button" onclick="toggleSelectedPinNfa()">⌖ NFA: ON</button>
 
     <div id="plot-select-panel" class="ext-panel">
         <div style="font-size:14px; margin-bottom:10px; border-bottom:1px solid rgba(0,255,102,0.5); padding-bottom:6px;">中心点をマーク</div>
@@ -473,7 +473,12 @@
         let systemInitialized = false;
         let selectedPlotIndex = null;
 
-        const NFA_RADIUS_METERS = 200;
+        // 重ねて表示するNFA同心円（外側から描画：200m赤 → 150m緑 → 120m青）
+        const NFA_RINGS = [
+            { radius: 200, color: '#ff4433', fillColor: '#ff3322', fillOpacity: 0.08, weight: 2 },
+            { radius: 150, color: '#00e676', fillColor: '#00e676', fillOpacity: 0.09, weight: 2 },
+            { radius: 120, color: '#29b6f6', fillColor: '#29b6f6', fillOpacity: 0.11, weight: 2 }
+        ];
 
         const MARK_SYMBOLS = [
             { id: 'dot',      glyph: '●', name: '拠点',      color: '#ff3b3b' },
@@ -541,7 +546,7 @@
             const isOn = plot.nfaVisible !== false;
             btn.style.display = 'block';
             btn.classList.toggle('nfa-on', isOn);
-            btn.textContent = `⌖ NFA 200m (${plot.name}): ${isOn ? 'ON' : 'OFF'}`;
+            btn.textContent = `⌖ NFA 120/150/200m (${plot.name}): ${isOn ? 'ON' : 'OFF'}`;
         }
 
         window.toggleSelectedPinNfa = () => {
@@ -702,7 +707,7 @@
             });
             const marker = L.marker([p.lat, p.lng], { icon: icon }).addTo(map);
             const nfaNote = (p.symbol === 'pin')
-                ? `<br>NFA(200m): ${p.nfaVisible !== false ? '表示中' : '非表示'}`
+                ? `<br>NFA(120青/150緑/200赤): ${p.nfaVisible !== false ? '表示中' : '非表示'}`
                 : '';
             marker.bindPopup(`<b>${sym.glyph} ${p.name}</b><br>MGRS: ${p.mgrs}<br>距離: ${p.dist}${nfaNote}`);
             marker.on('click', () => {
@@ -718,16 +723,18 @@
             markersOnMap.push(marker);
 
             if (p.symbol === 'pin' && p.nfaVisible !== false) {
-                const circle = L.circle([p.lat, p.lng], {
-                    radius: NFA_RADIUS_METERS,
-                    color: '#ff4433',
-                    weight: 2,
-                    dashArray: '6, 5',
-                    fillColor: '#ff3322',
-                    fillOpacity: 0.14,
-                    interactive: false
-                }).addTo(map);
-                nfaCirclesOnMap.push(circle);
+                NFA_RINGS.forEach(ring => {
+                    const circle = L.circle([p.lat, p.lng], {
+                        radius: ring.radius,
+                        color: ring.color,
+                        weight: ring.weight,
+                        dashArray: '6, 5',
+                        fillColor: ring.fillColor,
+                        fillOpacity: ring.fillOpacity,
+                        interactive: false
+                    }).addTo(map);
+                    nfaCirclesOnMap.push(circle);
+                });
             }
         }
 
