@@ -65,8 +65,8 @@
             font-size: 0.9rem;
         }
 
-        /* 回転リセットボタン（2本指回転を維持） */
-        #rot-reset-btn {
+        /* 2指ジェスチャー状態表示＆北戻しボタン */
+        #gesture-status {
             position: absolute;
             bottom: calc(44px + env(safe-area-inset-bottom));
             left: calc(112px + env(safe-area-inset-left));
@@ -77,10 +77,38 @@
             font-family: monospace;
             font-weight: bold;
             font-size: 11px;
-            cursor: pointer;
-            padding: 7px 9px;
+            padding: 6px 8px;
             text-align: center;
-            line-height: 1.2;
+            line-height: 1.25;
+            border-radius: 3px;
+            pointer-events: none;
+        }
+        #gesture-status.lock-rot {
+            background: rgba(70, 50, 0, 0.92);
+            color: #ffff00;
+            border-color: #ffff00;
+        }
+        #gesture-status.lock-zoom {
+            background: rgba(0, 50, 70, 0.92);
+            color: #00ffff;
+            border-color: #00ffff;
+        }
+
+        #rot-reset-btn {
+            position: absolute;
+            bottom: calc(44px + env(safe-area-inset-bottom));
+            left: calc(184px + env(safe-area-inset-left));
+            z-index: 2500;
+            background: rgba(0, 20, 0, 0.88);
+            color: #00ff00;
+            border: 1px solid #00ff00;
+            font-family: monospace;
+            font-weight: bold;
+            font-size: 11px;
+            cursor: pointer;
+            padding: 6px 9px;
+            text-align: center;
+            line-height: 1.25;
             border-radius: 3px;
         }
 
@@ -297,6 +325,7 @@
             </div>
             <div id="mini-val">0000</div>
         </div>
+        <div id="gesture-status">2指判別<br>FREE</div>
         <button id="rot-reset-btn" type="button" onclick="resetMapRotation()" title="タップで北向き(0°)に戻す"><span id="rot-deg-label">000</span>°<br>北戻し</button>
         <div id="center-btn" class="t-btn" onclick="recenterMap()">現在地</div>
         <div id="plot-btn" class="t-btn">マーク</div>
@@ -554,40 +583,104 @@
             }
         }
 
-        function setupTwoFingerRotation() {
+        function setGestureStatusUI(mode) {
+            const el = document.getElementById('gesture-status');
+            if (!el) return;
+            el.classList.remove('lock-rot', 'lock-zoom');
+            if (mode === 'rotate') {
+                el.classList.add('lock-rot');
+                el.innerHTML = '2指判別<br>ROTロック';
+            } else if (mode === 'zoom') {
+                el.classList.add('lock-zoom');
+                el.innerHTML = '2指判別<br>ZOOMロック';
+            } else {
+                el.innerHTML = '2指判別<br>FREE';
+            }
+        }
+
+        function setupTwoFingerAutoSplit() {
             const viewport = document.getElementById('map-viewport');
+            const ANGLE_THRESHOLD_DEG = 12; // ひねり角度の判定しきい値
+            const DIST_THRESHOLD_PX = 25;   // ピンチ距離変化の判定しきい値
+
             let initialAngle = null;
+            let initialDist = null;
             let startRotation = 0;
-            let isTwisting = false;
+            let lockedMode = null; // null | 'rotate' | 'zoom'
 
             const getTouchAngle = (t1, t2) => {
                 return Math.atan2(t2.clientY - t1.clientY, t2.clientX - t1.clientX) * 180 / Math.PI;
             };
+            const getTouchDist = (t1, t2) => {
+                return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+            };
+            const normalizeAngleDelta = (deg) => {
+                let d = (deg + 180) % 360;
+                if (d < 0) d += 360;
+                return d - 180;
+            };
+
+            const releaseGestureLock = () => {
+                initialAngle = null;
+                initialDist = null;
+                lockedMode = null;
+                if (map && map.touchZoom) map.touchZoom.enable();
+                setGestureStatusUI(null);
+            };
 
             viewport.addEventListener('touchstart', (e) => {
                 if (e.touches.length === 2) {
-                    isTwisting = true;
                     initialAngle = getTouchAngle(e.touches[0], e.touches[1]);
+                    initialDist = getTouchDist(e.touches[0], e.touches[1]);
                     startRotation = mapRotationDeg;
+                    lockedMode = null;
+                    setGestureStatusUI(null);
+                } else if (e.touches.length > 2) {
+                    releaseGestureLock();
                 }
             }, { passive: true });
 
             viewport.addEventListener('touchmove', (e) => {
-                if (isTwisting && e.touches.length === 2 && initialAngle !== null) {
-                    const currentAngle = getTouchAngle(e.touches[0], e.touches[1]);
-                    const delta = currentAngle - initialAngle;
-                    applyMapRotation(startRotation - delta);
+                if (e.touches.length !== 2 || initialAngle === null || initialDist === null) return;
+
+                const currentAngle = getTouchAngle(e.touches[0], e.touches[1]);
+                const currentDist = getTouchDist(e.touches[0], e.touches[1]);
+                const angleDelta = normalizeAngleDelta(currentAngle - initialAngle);
+                const distDelta = Math.abs(currentDist - initialDist);
+
+                // 未ロック時は、角度変化と距離変化のどちらが先にしきい値を超えたかでモードを固定
+                if (!lockedMode) {
+                    const angleRatio = Math.abs(angleDelta) / ANGLE_THRESHOLD_DEG;
+                    const distRatio = distDelta / DIST_THRESHOLD_PX;
+
+                    if (Math.abs(angleDelta) >= ANGLE_THRESHOLD_DEG && angleRatio >= distRatio) {
+                        lockedMode = 'rotate';
+                        if (map && map.touchZoom) map.touchZoom.disable();
+                        setGestureStatusUI('rotate');
+                    } else if (distDelta >= DIST_THRESHOLD_PX && distRatio > angleRatio) {
+                        lockedMode = 'zoom';
+                        if (map && map.touchZoom) map.touchZoom.enable();
+                        setGestureStatusUI('zoom');
+                    }
+                }
+
+                if (lockedMode === 'rotate') {
+                    applyMapRotation(startRotation - angleDelta);
                 }
             }, { passive: true });
 
-            const endTwist = (e) => {
+            const onTouchEndOrCancel = (e) => {
                 if (e.touches.length < 2) {
-                    isTwisting = false;
-                    initialAngle = null;
+                    releaseGestureLock();
+                } else {
+                    initialAngle = getTouchAngle(e.touches[0], e.touches[1]);
+                    initialDist = getTouchDist(e.touches[0], e.touches[1]);
+                    startRotation = mapRotationDeg;
                 }
             };
-            viewport.addEventListener('touchend', endTwist, { passive: true });
-            viewport.addEventListener('touchcancel', endTwist, { passive: true });
+
+            viewport.addEventListener('touchend', onTouchEndOrCancel, { passive: true });
+            viewport.addEventListener('touchcancel', onTouchEndOrCancel, { passive: true });
         }
 
         function attachOrientationListeners() {
@@ -633,7 +726,7 @@
                 })
             }).addTo(map);
 
-            setupTwoFingerRotation();
+            setupTwoFingerAutoSplit();
             restorePlots();
             updateCenterInfo();
 
