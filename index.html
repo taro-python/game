@@ -350,7 +350,15 @@
 
         .custom-menu-item { cursor: pointer; padding: 15px; border-bottom: 1px solid rgba(0, 255, 102, 0.16); color: #5cff9d; font-size: 13px; width: 100%; }
         .log-jump { cursor: pointer; flex-grow: 1; padding-right: 8px; }
-        .direction-marker { width: 0; height: 0; border-left: 10px solid transparent; border-right: 10px solid transparent; border-bottom: 20px solid #00ff66; filter: drop-shadow(0 0 6px #00ff66); transform-origin: center center; }
+        .direction-marker {
+            width: 0;
+            height: 0;
+            border-left: 10px solid transparent;
+            border-right: 10px solid transparent;
+            border-bottom: 20px solid #00ff66;
+            filter: drop-shadow(0 0 6px #00ff66);
+            transform-origin: center center;
+        }
         .custom-marker-html { display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: bold; text-shadow: 0 0 4px #000, 0 0 8px #000; }
         .leaflet-popup-content-wrapper { background: #050f08 !important; color: #5cff9d !important; border: 1px solid #00ff66; border-radius: 6px; }
 
@@ -473,12 +481,16 @@
         let systemInitialized = false;
         let selectedPlotIndex = null;
 
-        // 重ねて表示するNFA同心円（外側から描画：200m赤 → 150m緑 → 120m青）
+        const DEFAULT_SELF_COLOR = '#00ff66';
+
+        // 重ねて表示するNFA同心円（外側から描画：200m赤 → 150m黄 → 120m青）
         const NFA_RINGS = [
             { radius: 200, color: '#ff4433', fillColor: '#ff3322', fillOpacity: 0.08, weight: 2 },
-            { radius: 150, color: '#00e676', fillColor: '#00e676', fillOpacity: 0.09, weight: 2 },
+            { radius: 150, color: '#ffe866', fillColor: '#ffe866', fillOpacity: 0.09, weight: 2 },
             { radius: 120, color: '#29b6f6', fillColor: '#29b6f6', fillOpacity: 0.11, weight: 2 }
         ];
+        // 内側（120m青 → 150m黄 → 200m赤）の優先順で判定
+        const NFA_PRIORITY_RINGS = [...NFA_RINGS].sort((a, b) => a.radius - b.radius);
 
         const MARK_SYMBOLS = [
             { id: 'dot',      glyph: '●', name: '拠点',      color: '#ff3b3b' },
@@ -502,6 +514,27 @@
         }));
         let markersOnMap = [];
         let nfaCirclesOnMap = [];
+
+        function getActiveNfaColorForSelf() {
+            if (!map || !selfPos) return DEFAULT_SELF_COLOR;
+            const selfLatLng = L.latLng(selfPos);
+            const activePins = savedPlots.filter(p => p.symbol === 'pin' && p.nfaVisible !== false);
+            if (activePins.length === 0) return DEFAULT_SELF_COLOR;
+
+            for (const ring of NFA_PRIORITY_RINGS) {
+                const inside = activePins.some(p => selfLatLng.distanceTo([p.lat, p.lng]) <= ring.radius);
+                if (inside) return ring.color;
+            }
+            return DEFAULT_SELF_COLOR;
+        }
+
+        function updateSelfMarkerNfaColor() {
+            const arrow = document.getElementById('self-arrow');
+            if (!arrow) return;
+            const color = getActiveNfaColorForSelf();
+            arrow.style.borderBottomColor = color;
+            arrow.style.filter = `drop-shadow(0 0 7px ${color})`;
+        }
 
         function renderSymbolGrid() {
             const grid = document.getElementById('symbol-grid');
@@ -546,7 +579,7 @@
             const isOn = plot.nfaVisible !== false;
             btn.style.display = 'block';
             btn.classList.toggle('nfa-on', isOn);
-            btn.textContent = `⌖ NFA 120/150/200m (${plot.name}): ${isOn ? 'ON' : 'OFF'}`;
+            btn.textContent = `⌖ NFA 120青/150黄/200赤 (${plot.name}): ${isOn ? 'ON' : 'OFF'}`;
         }
 
         window.toggleSelectedPinNfa = () => {
@@ -557,6 +590,7 @@
             savePlotsToStorage();
             restorePlots();
             updateNfaToggleButton();
+            updateSelfMarkerNfaColor();
         };
 
         function drawTicks(el, isMini) {
@@ -707,7 +741,7 @@
             });
             const marker = L.marker([p.lat, p.lng], { icon: icon }).addTo(map);
             const nfaNote = (p.symbol === 'pin')
-                ? `<br>NFA(120青/150緑/200赤): ${p.nfaVisible !== false ? '表示中' : '非表示'}`
+                ? `<br>NFA(120青/150黄/200赤): ${p.nfaVisible !== false ? '表示中' : '非表示'}`
                 : '';
             marker.bindPopup(`<b>${sym.glyph} ${p.name}</b><br>MGRS: ${p.mgrs}<br>距離: ${p.dist}${nfaNote}`);
             marker.on('click', () => {
@@ -745,6 +779,7 @@
             nfaCirclesOnMap.forEach(c => map.removeLayer(c));
             nfaCirclesOnMap = [];
             savedPlots.forEach((p, idx) => addMarkerToMap(p, idx));
+            updateSelfMarkerNfaColor();
         }
 
         function saveAndPlot(lat, lng, mgrsCoord, name, symbolId = selectedSymbolId) {
@@ -758,6 +793,7 @@
                 selectedPlotIndex = savedPlots.length - 1;
                 updateNfaToggleButton();
             }
+            updateSelfMarkerNfaColor();
         }
 
         window.confirmCenterPlot = () => {
@@ -977,6 +1013,7 @@
                         window.initialSet = true;
                     }
                     selfMarker.setLatLng(selfPos);
+                    updateSelfMarkerNfaColor();
                     currentDeclination = -((lat - 37) * 0.2 + (lon - 135) * 0.1 + 7.5);
                     updateCenterInfo();
                 }, null, { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 });
@@ -1013,6 +1050,7 @@
             savePlotsToStorage();
             restorePlots();
             updateNfaToggleButton();
+            updateSelfMarkerNfaColor();
             document.getElementById('list-btn').onclick();
         };
         document.getElementById('p2p-from').onchange = calculateP2P;
