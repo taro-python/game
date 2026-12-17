@@ -76,7 +76,7 @@
             background: #111; transform-origin: center center;
         }
 
-        #start-screen { position: fixed; inset: 0; background: #000; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+        #start-screen { position: fixed; inset: 0; background: #000; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; cursor: pointer; }
 
         .t-btn {
             position: absolute; z-index: 3000; display: none;
@@ -106,25 +106,4 @@
         .custom-menu-item { cursor: pointer; padding: 15px; border-bottom: 1px solid #003300; color: #00ff00; font-size: 13px; width: 100%; box-sizing: border-box; }
         .log-jump { cursor: pointer; flex-grow: 1; }
         .direction-marker { width: 0; height: 0; border-left: 10px solid transparent; border-right: 10px solid transparent; border-bottom: 20px solid #00ff00; filter: drop-shadow(0 0 5px #00ff00); transform-origin: center center; }
-        .custom-marker-html { display: flex; align-items: center; justify-content: center; color: #ff0000; font-size: 22px; font-weight: bold; text-shadow: 0 0 4px #000; }
-        .leaflet-popup-content-wrapper { background: #000 !important; color: #00ff00 !important; border: 1px solid #00ff00; border-radius: 0; }
-
-        @keyframes blink { 0% {opacity:1;} 50% {opacity:0.3;} 100% {opacity:1;} }
-    </style>
-</head>
-<body class="mode-compass">
-
-    <div id="start-screen" onclick="initSystem()">
-        <h2 style="color:#00ff00; letter-spacing: 4px;">TACTICAL OS LITE</h2>
-        <p style="color:#00ff00; animation: blink 1.5s infinite;">画面をタップしてシステム起動</p>
-    </div>
-
-    <div id="menu-overlay" onclick="toggleMenu()"></div>
-    <div id="menu-btn" onclick="toggleMenu()">&#9776;</div>
-    <div id="side-menu">
-        <div style="padding:20px; border-bottom:1px solid #333; font-weight:bold; color:#888;">タクティカルメニュー</div>
-        <div class="custom-menu-item" onclick="switchMode('compass')">＞ コンパスモード</div>
-        <div class="custom-menu-item" onclick="switchMode('map')">＞ マップモード</div>
-        <div class="custom-menu-item" onclick="toggleMapLayer()">＞ 地図切替: <span id="layer-label">航空写真</span></div>
-        <div id="menu-ext-area"></div>
-        <div class="custom-menu-item" onclick="toggleMenu()" style="color:#666;">閉じる
+        .custom-marker-html { display: flex; align-items: center;
