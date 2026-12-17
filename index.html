@@ -230,7 +230,7 @@
             border-color: rgba(255, 220, 75, 0.72);
             border-left: 3px solid #ffd83b;
             background: linear-gradient(135deg, rgba(44, 38, 8, 0.9), rgba(16, 14, 4, 0.95));
-            font-size: 11px;
+            font-size: 11.5px;
         }
 
         /* 右側縦列（上から下へ整列） */
@@ -269,6 +269,43 @@
             font-family: monospace;
             outline: none;
         }
+        .symbol-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+            margin: 6px 0 14px;
+        }
+        .symbol-item {
+            background: rgba(0, 24, 10, 0.85);
+            border: 1px solid rgba(0, 255, 102, 0.35);
+            border-radius: 6px;
+            padding: 7px 2px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.12s ease;
+            user-select: none;
+        }
+        .symbol-item.selected {
+            background: rgba(16, 74, 34, 0.95);
+            border-color: #ffe866;
+            box-shadow: 0 0 10px rgba(255, 232, 102, 0.3);
+        }
+        .symbol-glyph {
+            display: block;
+            font-size: 16px;
+            font-weight: bold;
+            line-height: 1.2;
+        }
+        .symbol-name {
+            display: block;
+            font-size: 9px;
+            color: #8fd4a6;
+            margin-top: 2px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
         .result-box {
             background: rgba(0, 32, 12, 0.85);
             border: 1px solid rgba(0, 255, 102, 0.55);
@@ -282,7 +319,7 @@
         .custom-menu-item { cursor: pointer; padding: 15px; border-bottom: 1px solid rgba(0, 255, 102, 0.16); color: #5cff9d; font-size: 13px; width: 100%; }
         .log-jump { cursor: pointer; flex-grow: 1; padding-right: 8px; }
         .direction-marker { width: 0; height: 0; border-left: 10px solid transparent; border-right: 10px solid transparent; border-bottom: 20px solid #00ff66; filter: drop-shadow(0 0 6px #00ff66); transform-origin: center center; }
-        .custom-marker-html { display: flex; align-items: center; justify-content: center; color: #ff2a2a; font-size: 22px; font-weight: bold; text-shadow: 0 0 4px #000; }
+        .custom-marker-html { display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: bold; text-shadow: 0 0 4px #000, 0 0 8px #000; }
         .leaflet-popup-content-wrapper { background: #050f08 !important; color: #5cff9d !important; border: 1px solid #00ff66; border-radius: 6px; }
 
         @keyframes blink { 0% {opacity:1;} 50% {opacity:0.3;} 100% {opacity:1;} }
@@ -350,7 +387,19 @@
         <div id="plot-btn" class="t-btn">マーク</div>
         <div id="input-btn" class="t-btn">座標入力</div>
         <div id="list-btn" class="t-btn">ログ</div>
-        <button id="rot-reset-btn" class="t-btn" type="button" onclick="resetMapRotation()" title="タップで北向き(0°)に戻す"><span id="rot-deg-label">000</span>° 北戻し</button>
+        <button id="rot-reset-btn" class="t-btn" type="button" onclick="resetMapRotation()" title="タップで北向き(0°)に戻す">北向</button>
+    </div>
+
+    <div id="plot-select-panel" class="ext-panel">
+        <div style="font-size:14px; margin-bottom:10px; border-bottom:1px solid rgba(0,255,102,0.5); padding-bottom:6px;">中心点をマーク</div>
+        <label style="font-size:10px; color:#79b88c;">地点名</label>
+        <input type="text" id="plot-name-input" class="ext-input" placeholder="名称">
+        <label style="font-size:10px; color:#79b88c;">マーク選択 (10種)</label>
+        <div id="symbol-grid" class="symbol-grid"></div>
+        <div style="display:flex; gap:10px;">
+            <button class="t-btn" style="position:static; display:block; flex:1; width:auto;" onclick="confirmCenterPlot()">プロット</button>
+            <button class="t-btn" style="position:static; display:block; flex:1; width:auto;" onclick="closePanel('plot-select-panel')">中止</button>
+        </div>
     </div>
 
     <div id="input-panel" class="ext-panel">
@@ -389,9 +438,46 @@
         let p2pLine = null;
         let systemInitialized = false;
 
+        const MARK_SYMBOLS = [
+            { id: 'dot',      glyph: '●', name: '拠点',   color: '#ff3b3b' },
+            { id: 'cross',    glyph: '✚', name: '医療/救護', color: '#ff5252' },
+            { id: 'target',   glyph: '◎', name: '目標',   color: '#ffaa00' },
+            { id: 'flag',     glyph: '⚑', name: 'CP/旗',  color: '#ffe866' },
+            { id: 'warn',     glyph: '▲', name: '警戒',   color: '#ff7b00' },
+            { id: 'star',     glyph: '★', name: '重要',   color: '#ffe866' },
+            { id: 'diamond',  glyph: '◆', name: '観測',   color: '#38f8ff' },
+            { id: 'x-mark',   glyph: '✕', name: '障害/閉鎖', color: '#ff3b3b' },
+            { id: 'check',    glyph: '✔', name: '確保済', color: '#5cff9d' },
+            { id: 'pin',      glyph: '⌖', name: '照準点', color: '#ff5252' }
+        ];
+        let selectedSymbolId = MARK_SYMBOLS[0].id;
+
         const faceFull = document.getElementById('face-full'), faceMini = document.getElementById('mini-face');
         let savedPlots = JSON.parse(localStorage.getItem('tactical_plots') || '[]');
         let markersOnMap = [];
+
+        function renderSymbolGrid() {
+            const grid = document.getElementById('symbol-grid');
+            if (!grid) return;
+            grid.innerHTML = MARK_SYMBOLS.map(sym => {
+                const active = sym.id === selectedSymbolId ? 'selected' : '';
+                return `
+                    <div class="symbol-item ${active}" onclick="selectMarkSymbol('${sym.id}')" title="${sym.name}">
+                        <span class="symbol-glyph" style="color:${sym.color};">${sym.glyph}</span>
+                        <span class="symbol-name">${sym.name}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        window.selectMarkSymbol = (id) => {
+            selectedSymbolId = id;
+            renderSymbolGrid();
+        };
+
+        function getSymbolObj(id) {
+            return MARK_SYMBOLS.find(s => s.id === id) || MARK_SYMBOLS[0];
+        }
 
         function drawTicks(el, isMini) {
             const marks = [{a:0,t:'N'}, {a:90,t:'E'}, {a:180,t:'S'}, {a:270,t:'W'}];
@@ -412,6 +498,7 @@
             }
         }
         drawTicks(faceFull, false); drawTicks(faceMini, true);
+        renderSymbolGrid();
 
         function toggleMenu() {
             const menu = document.getElementById('side-menu');
@@ -451,16 +538,8 @@
             toggleMenu();
         }
 
-        function updateRotationLabel() {
-            const label = document.getElementById('rot-deg-label');
-            if (label) {
-                label.innerText = Math.round(mapRotationDeg).toString().padStart(3, '0');
-            }
-        }
-
         function applyMapRotation(deg) {
             mapRotationDeg = ((deg % 360) + 360) % 360;
-            updateRotationLabel();
             const mapEl = document.getElementById('map');
             if (mapEl) {
                 mapEl.style.transform = `rotate(${-mapRotationDeg}deg)`;
@@ -538,14 +617,15 @@
         window.closePanel = (id) => document.getElementById(id).style.display = 'none';
 
         function addMarkerToMap(p) {
+            const sym = getSymbolObj(p.symbol);
             const icon = L.divIcon({
                 className: 'custom-marker-html',
-                html: `<div>●</div>`,
+                html: `<div style="color:${sym.color};">${sym.glyph}</div>`,
                 iconSize: [30, 30],
                 iconAnchor: [15, 15]
             });
             const marker = L.marker([p.lat, p.lng], { icon: icon }).addTo(map);
-            marker.bindPopup(`<b>${p.name}</b><br>MGRS: ${p.mgrs}<br>距離: ${p.dist}`);
+            marker.bindPopup(`<b>${sym.glyph} ${p.name}</b><br>MGRS: ${p.mgrs}<br>距離: ${p.dist}`);
             markersOnMap.push(marker);
         }
 
@@ -555,20 +635,31 @@
             savedPlots.forEach(p => addMarkerToMap(p));
         }
 
-        function saveAndPlot(lat, lng, mgrsCoord, name) {
+        function saveAndPlot(lat, lng, mgrsCoord, name, symbolId = selectedSymbolId) {
             let dStr = selfPos ? `${Math.round(L.latLng(selfPos).distanceTo([lat, lng]))}m` : "---";
-            const newPlot = { lat, lng, mgrs: mgrsCoord, name, dist: dStr };
+            const newPlot = { lat, lng, mgrs: mgrsCoord, name, dist: dStr, symbol: symbolId };
             savedPlots.push(newPlot);
             localStorage.setItem('tactical_plots', JSON.stringify(savedPlots));
             addMarkerToMap(newPlot);
         }
+
+        window.confirmCenterPlot = () => {
+            if (!map) return;
+            const nameInput = document.getElementById('plot-name-input');
+            const name = (nameInput && nameInput.value.trim()) ? nameInput.value.trim() : ("地点-" + (savedPlots.length + 1));
+            const c = map.getCenter();
+            let m = "---";
+            try { m = mgrs.forward([c.lng, c.lat]); } catch (e) {}
+            saveAndPlot(c.lat, c.lng, m, name, selectedSymbolId);
+            closePanel('plot-select-panel');
+        };
 
         window.execManualPlot = () => {
             const name = document.getElementById('m-name').value || "地点";
             const coord = document.getElementById('m-coord').value.replace(/\s+/g, '').toUpperCase();
             try {
                 const decoded = mgrs.toPoint(coord);
-                saveAndPlot(decoded[1], decoded[0], coord, name);
+                saveAndPlot(decoded[1], decoded[0], coord, name, selectedSymbolId);
                 closePanel('input-panel');
                 map.setView([decoded[1], decoded[0]], 17);
                 updateCenterInfo();
@@ -768,20 +859,20 @@
         }
 
         document.getElementById('plot-btn').onclick = () => {
-            const n = prompt("地点名:", "地点-" + (savedPlots.length + 1));
-            if (n) {
-                const c = map.getCenter();
-                saveAndPlot(c.lat, c.lng, mgrs.forward([c.lng, c.lat]), n);
-            }
+            const nameInput = document.getElementById('plot-name-input');
+            if (nameInput) nameInput.value = "地点-" + (savedPlots.length + 1);
+            renderSymbolGrid();
+            document.getElementById('plot-select-panel').style.display = 'flex';
         };
         document.getElementById('input-btn').onclick = () => document.getElementById('input-panel').style.display = 'flex';
         document.getElementById('list-btn').onclick = () => {
-            document.getElementById('plot-list-content').innerHTML = savedPlots.map((p, i) =>
-                `<div style="border-bottom:1px solid #163320; padding:10px 0; display:flex; justify-content:space-between; align-items:center;">
-                    <div class="log-jump" onclick="jumpToPlot(${i})"><b>${p.name}</b><br><small>${p.mgrs}</small></div>
+            document.getElementById('plot-list-content').innerHTML = savedPlots.map((p, i) => {
+                const sym = getSymbolObj(p.symbol);
+                return `<div style="border-bottom:1px solid #163320; padding:10px 0; display:flex; justify-content:space-between; align-items:center;">
+                    <div class="log-jump" onclick="jumpToPlot(${i})"><b><span style="color:${sym.color};">${sym.glyph}</span> ${p.name}</b><br><small>${p.mgrs}</small></div>
                     <button onclick="deletePlot(${i})" style="color:#ff5555; background:rgba(60,0,0,0.4); border:1px solid #ff5555; border-radius:4px; padding:4px 8px;">消去</button>
-                </div>`
-            ).join('');
+                </div>`;
+            }).join('');
             document.getElementById('plot-list-panel').style.display = 'flex';
         };
         window.deletePlot = (i) => {
