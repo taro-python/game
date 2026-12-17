@@ -12,8 +12,8 @@
     <style>
         /* --- 基本スタイル --- */
         body { background: #000; color: #00ff00; font-family: sans-serif; margin: 0; overflow: hidden; height: 100vh; width: 100vw; }
-        .mode-compass #map-ui, .mode-compass #info-map { display: none; }
-        .mode-map #compass-full, .mode-map #info-compass { display: none; }
+        .mode-compass #map-ui, .mode-compass #info-map { display: none !important; }
+        .mode-map #compass-full, .mode-map #info-compass { display: none !important; }
 
         #crosshair {
             position: absolute; top: 50%; left: 50%; width: 40px; height: 40px;
@@ -25,11 +25,11 @@
         #compass-mini {
             position: absolute; bottom: 35px; left: 20px; width: 90px; height: 90px;
             z-index: 2000; border: 2px solid #00ff00; border-radius: 50%;
-            background: rgba(0,0,0,0.7); pointer-events: none;
+            background: rgba(0,0,0,0.75); pointer-events: none;
         }
         #mini-val { position: absolute; bottom: -25px; width: 100%; text-align: center; color: #00ff00; font-weight: bold; font-size: 0.9rem; }
 
-        /* 北向き / 追従 切替ボタン（ミニコンパス横・既存形を維持） */
+        /* 北向き / 向首追従 切替ボタン */
         #rot-mode-btn {
             position: absolute; bottom: 65px; left: 120px; z-index: 2500;
             background: rgba(0, 20, 0, 0.88); color: #00ff00;
@@ -38,7 +38,7 @@
             padding: 8px 10px; text-align: center; line-height: 1.25;
         }
         #rot-mode-btn.active-heading {
-            background: rgba(0, 80, 0, 0.9); color: #ffff00; border-color: #ffff00;
+            background: rgba(0, 80, 0, 0.92); color: #ffff00; border-color: #ffff00;
         }
 
         .info-panel {
@@ -49,7 +49,7 @@
         .val { font-size: 0.95rem; font-weight: bold; display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
         .label { font-size: 0.65rem; color: #888; display: block; margin-bottom: 1px; font-weight: bold; }
 
-        #compass-full { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; }
+        #compass-full { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; width: 100%; }
         #face-full { width: 280px; height: 280px; border: 4px solid #00ff00; border-radius: 50%; position: relative; }
 
         /* 針の長さを円の内側に収まるよう修正 */
@@ -68,12 +68,11 @@
         #side-menu { position: fixed; top: 0; left: -260px; width: 250px; height: 100%; background: #111; z-index: 4000; transition: 0.3s; border-right: 1px solid #00ff00; }
         #side-menu.open { left: 0; }
 
-        /* 回転対応マップラッパー */
-        #map-viewport { width: 100%; height: 100%; position: relative; overflow: hidden; background: #111; touch-action: none; }
+        #map-ui { width: 100%; height: 100%; position: relative; }
+        #map-viewport { width: 100%; height: 100%; position: relative; overflow: hidden; background: #111; }
         #map {
-            position: absolute; top: 50%; left: 50%;
-            width: 150vmax; height: 150vmax;
-            margin-left: -75vmax; margin-top: -75vmax;
+            width: 140%; height: 140%;
+            position: relative; left: -20%; top: -20%;
             background: #111; transform-origin: center center;
         }
 
@@ -159,7 +158,7 @@
         <div id="mil-display-f" style="font-size:3.5rem; margin-top:40px; font-weight:bold;">0000 MIL</div>
     </div>
 
-    <div id="map-ui" style="width:100%; height:100%; position:relative;">
+    <div id="map-ui">
         <div id="crosshair"></div>
         <div id="map-viewport">
             <div id="map"></div>
@@ -181,7 +180,7 @@
     <div id="input-panel" class="ext-panel">
         <div style="font-size:14px; margin-bottom:15px; border-bottom:1px solid #00ff00; padding-bottom:5px;">手動座標プロット</div>
         <input type="text" id="m-name" class="ext-input" placeholder="名称">
-        <input type="text" id="m-coord" class="ext-input" placeholder="MGRS座標 (例: 54TUE1234567890)">
+        <input type="text" id="m-coord" class="ext-input" placeholder="MGRS座標">
         <div style="display:flex; gap:10px;">
             <button class="t-btn" style="position:static; flex:1; width:auto; background:#004400;" onclick="execManualPlot()">決定</button>
             <button class="t-btn" style="position:static; flex:1; width:auto;" onclick="closePanel('input-panel')">中止</button>
@@ -210,9 +209,10 @@
     <script>
         let map, photoLayer, stdLayer, isPhoto = true;
         let selfMarker, selfPos = null, currentDeclination = 0, currentTrueHeading = null;
-        let mapRotationDeg = 0; // 0 = 北向き(N-UP), 正値 = 時計回りに地図回転
-        let followHeading = false; // false = 北向き/手動固定, true = 現在向いている方向へ追従
+        let mapRotationDeg = 0;
+        let followHeading = false;
         let p2pLine = null;
+        let systemInitialized = false;
 
         const faceFull = document.getElementById('face-full'), faceMini = document.getElementById('mini-face');
         let savedPlots = JSON.parse(localStorage.getItem('tactical_plots') || '[]');
@@ -223,366 +223,10 @@
             marks.forEach(m => {
                 const d = document.createElement('div');
                 d.className = isMini ? 'cardinal mini-cardinal' : 'cardinal';
-                d.style.transform = `rotate(${m.a}deg)`;
-                d.innerHTML = `<span>${m.t}</span>`;
+                d.style.transform = `rotate(${m.a}deg)`; d.innerHTML = `<span>${m.t}</span>`;
                 el.appendChild(d);
             });
 
             for (let i = 0; i < 32; i++) {
                 const d = document.createElement('div');
-                d.style.cssText = `position:absolute;width:100%;height:100%;transform:rotate(${i*11.25}deg);`;
-                const t = document.createElement('div');
-                t.style.cssText = `width:${isMini?1:2}px;height:${i%4?(isMini?5:15):(isMini?10:30)}px;background:#00ff00;margin:0 auto;`;
-                d.appendChild(t); el.appendChild(d);
-            }
-        }
-        drawTicks(faceFull, false); drawTicks(faceMini, true);
-
-        function toggleMenu() {
-            const menu = document.getElementById('side-menu');
-            const overlay = document.getElementById('menu-overlay');
-            const isOpen = menu.classList.toggle('open');
-            overlay.style.display = isOpen ? 'block' : 'none';
-        }
-
-        function switchMode(m) {
-            document.body.className = 'mode-' + m;
-            if (m === 'map' && map) {
-                setTimeout(() => {
-                    map.invalidateSize();
-                    if (selfPos) map.setView(selfPos, 17);
-                    updateCenterInfo();
-                }, 300);
-            }
-            toggleMenu();
-        }
-
-        function toggleMapLayer() {
-            if (!map) return;
-            if (isPhoto) {
-                map.removeLayer(photoLayer);
-                stdLayer.addTo(map);
-                document.getElementById('layer-label').innerText = '標準地図';
-            } else {
-                map.removeLayer(stdLayer);
-                photoLayer.addTo(map);
-                document.getElementById('layer-label').innerText = '航空写真';
-            }
-            isPhoto = !isPhoto;
-            toggleMenu();
-        }
-
-        function applyMapRotation(deg) {
-            mapRotationDeg = ((deg % 360) + 360) % 360;
-            const mapEl = document.getElementById('map');
-            if (mapEl) {
-                // 画面上で「進行方向を上にする」場合、地図自体は -heading 回転させる
-                mapEl.style.transform = `rotate(${-mapRotationDeg}deg)`;
-            }
-            // 自機矢印は画面上の「上」を向くように相対角度へ補正
-            const arrow = document.getElementById('self-arrow');
-            if (arrow && currentTrueHeading !== null) {
-                const relDeg = (currentTrueHeading - mapRotationDeg + 360) % 360;
-                arrow.style.transform = `rotate(${relDeg}deg)`;
-            }
-        }
-
-        function updateRotationButtonUI() {
-            const btn = document.getElementById('rot-mode-btn');
-            if (!btn) return;
-            if (followHeading) {
-                btn.classList.add('active-heading');
-                btn.innerHTML = '向首追従<br>[H-UP]';
-            } else {
-                btn.classList.remove('active-heading');
-                btn.innerHTML = '北向き<br>[N-UP]';
-            }
-        }
-
-        window.toggleRotationMode = () => {
-            followHeading = !followHeading;
-            updateRotationButtonUI();
-            if (!followHeading) {
-                // 北向き固定に戻す
-                applyMapRotation(0);
-            } else if (currentTrueHeading !== null) {
-                applyMapRotation(currentTrueHeading);
-            }
-        };
-
-        window.recenterMap = () => {
-            if (!map || !selfPos) return;
-            map.setView(selfPos, Math.max(map.getZoom(), 17));
-            updateCenterInfo();
-        };
-
-        function updateHeading(h) {
-            if (h === null || isNaN(h)) return;
-            const trueH = ((h + currentDeclination) % 360 + 360) % 360;
-            currentTrueHeading = trueH;
-            const milVal = Math.round(trueH * (6400 / 360)) % 6400;
-            const milStr = milVal.toString().padStart(4, '0');
-
-            faceFull.style.transform = `rotate(-${trueH}deg)`;
-            faceMini.style.transform = `rotate(-${trueH}deg)`;
-            document.getElementById('mil-display-f').innerText = milStr + " MIL";
-            document.getElementById('mini-val').innerText = milStr;
-
-            if (followHeading) {
-                applyMapRotation(trueH);
-            } else {
-                const arrow = document.getElementById('self-arrow');
-                if (arrow) arrow.style.transform = `rotate(${(trueH - mapRotationDeg + 360) % 360}deg)`;
-            }
-        }
-
-        function getMilBearing(p1, p2) {
-            const lat1 = p1[0] * Math.PI / 180, lon1 = p1[1] * Math.PI / 180;
-            const lat2 = p2[0] * Math.PI / 180, lon2 = p2[1] * Math.PI / 180;
-            const y = Math.sin(lon2 - lon1) * Math.cos(lat2);
-            const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(lon2 - lon1);
-            let brg = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
-            const mil = Math.round(brg * (6400 / 360)) % 6400;
-            return mil.toString().padStart(4, '0');
-        }
-
-        function updateCenterInfo() {
-            if (!map) return;
-            const c = map.getCenter();
-            try {
-                document.getElementById('center-mgrs').innerText = mgrs.forward([c.lng, c.lat]);
-            } catch (e) {
-                document.getElementById('center-mgrs').innerText = "---";
-            }
-            if (selfPos) {
-                const dist = Math.round(L.latLng(selfPos).distanceTo(c));
-                document.getElementById('range-val').innerText = dist >= 1000 ? `${(dist / 1000).toFixed(2)} km` : `${dist} m`;
-                document.getElementById('bearing-val').innerText = `${getMilBearing(selfPos, [c.lat, c.lng])} MIL`;
-            }
-        }
-
-        function updateSpeedDisplay(speedMps) {
-            // 静止時の微小ドリフトを除外（約 0.28 m/s = 1.0 km/h 未満は 0.0）
-            const cleanMps = (typeof speedMps === 'number' && !isNaN(speedMps) && speedMps >= 0.28) ? speedMps : 0;
-            const kmh = (cleanMps * 3.6).toFixed(1);
-            const text = `${kmh} km/h`;
-            const elM = document.getElementById('speed-val-m');
-            const elC = document.getElementById('speed-val-c');
-            if (elM) elM.innerText = text;
-            if (elC) elC.innerText = text;
-        }
-
-        window.closePanel = (id) => document.getElementById(id).style.display = 'none';
-
-        function addMarkerToMap(p) {
-            const icon = L.divIcon({
-                className: 'custom-marker-html',
-                html: `<div>●</div>`,
-                iconSize: [30, 30],
-                iconAnchor: [15, 15]
-            });
-            const marker = L.marker([p.lat, p.lng], { icon: icon }).addTo(map);
-            marker.bindPopup(`<b>${p.name}</b><br>MGRS: ${p.mgrs}<br>距離: ${p.dist}`);
-            markersOnMap.push(marker);
-        }
-
-        function restorePlots() {
-            markersOnMap.forEach(m => map.removeLayer(m));
-            markersOnMap = [];
-            savedPlots.forEach(p => addMarkerToMap(p));
-        }
-
-        function saveAndPlot(lat, lng, mgrsCoord, name) {
-            let dStr = selfPos ? `${Math.round(L.latLng(selfPos).distanceTo([lat, lng]))}m` : "---";
-            const newPlot = { lat, lng, mgrs: mgrsCoord, name, dist: dStr };
-            savedPlots.push(newPlot);
-            localStorage.setItem('tactical_plots', JSON.stringify(savedPlots));
-            addMarkerToMap(newPlot);
-        }
-
-        window.execManualPlot = () => {
-            const name = document.getElementById('m-name').value || "地点";
-            const coord = document.getElementById('m-coord').value.replace(/\s+/g, '').toUpperCase();
-            try {
-                const decoded = mgrs.toPoint(coord);
-                saveAndPlot(decoded[1], decoded[0], coord, name);
-                closePanel('input-panel');
-                map.setView([decoded[1], decoded[0]], 17);
-                updateCenterInfo();
-            } catch (e) { alert("座標エラー"); }
-        };
-
-        window.jumpToPlot = (i) => {
-            const p = savedPlots[i];
-            if (!p || !map) return;
-            closePanel('plot-list-panel');
-            map.setView([p.lat, p.lng], Math.max(map.getZoom(), 17));
-            updateCenterInfo();
-        };
-
-        function calculateP2P() {
-            const f = document.getElementById('p2p-from').value, t = document.getElementById('p2p-to').value;
-            if (f === "" || t === "" || f === t) return;
-            const p1 = L.latLng(savedPlots[f].lat, savedPlots[f].lng), p2 = L.latLng(savedPlots[t].lat, savedPlots[t].lng);
-            const dist = p1.distanceTo(p2);
-            const lat1 = p1.lat * Math.PI / 180, lon1 = p1.lng * Math.PI / 180;
-            const lat2 = p2.lat * Math.PI / 180, lon2 = p2.lng * Math.PI / 180;
-            const y = Math.sin(lon2 - lon1) * Math.cos(lat2);
-            const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(lon2 - lon1);
-            let brg = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
-            const mil = Math.round(brg * (6400 / 360)) % 6400;
-            document.getElementById('res-dist').innerText = dist > 1000 ? (dist / 1000).toFixed(2) + " km" : Math.round(dist) + " m";
-            document.getElementById('res-azimuth').innerText = `${Math.round(brg)}° (${mil.toString().padStart(4, '0')} MIL)`;
-
-            if (p2pLine && map) map.removeLayer(p2pLine);
-            if (map) {
-                p2pLine = L.polyline([p1, p2], { color: '#ffff00', weight: 2, dashArray: '6, 6' }).addTo(map);
-            }
-        }
-
-        function setupTwoFingerRotation() {
-            const viewport = document.getElementById('map-viewport');
-            let initialAngle = null;
-            let startRotation = 0;
-            let isTwisting = false;
-
-            const getTouchAngle = (t1, t2) => {
-                return Math.atan2(t2.clientY - t1.clientY, t2.clientX - t1.clientX) * 180 / Math.PI;
-            };
-
-            viewport.addEventListener('touchstart', (e) => {
-                if (e.touches.length === 2) {
-                    isTwisting = true;
-                    // 2本指回転時は自動追従をオフにして手動角度を優先
-                    if (followHeading) {
-                        followHeading = false;
-                        updateRotationButtonUI();
-                    }
-                    initialAngle = getTouchAngle(e.touches[0], e.touches[1]);
-                    startRotation = mapRotationDeg;
-                }
-            }, { passive: true });
-
-            viewport.addEventListener('touchmove', (e) => {
-                if (isTwisting && e.touches.length === 2 && initialAngle !== null) {
-                    const currentAngle = getTouchAngle(e.touches[0], e.touches[1]);
-                    const delta = currentAngle - initialAngle;
-                    // 指を時計回りに回したら地図も時計回りに合わせる（-delta）
-                    applyMapRotation(startRotation - delta);
-                }
-            }, { passive: true });
-
-            const endTwist = (e) => {
-                if (e.touches.length < 2) {
-                    isTwisting = false;
-                    initialAngle = null;
-                }
-            };
-            viewport.addEventListener('touchend', endTwist, { passive: true });
-            viewport.addEventListener('touchcancel', endTwist, { passive: true });
-        }
-
-        async function initSystem() {
-            document.getElementById('start-screen').style.display = 'none';
-
-            const handleOrientation = (e) => {
-                if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) {
-                    updateHeading(e.webkitCompassHeading);
-                } else if (typeof e.alpha === 'number' && !isNaN(e.alpha)) {
-                    updateHeading(360 - e.alpha);
-                }
-            };
-
-            if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') {
-                try {
-                    const res = await DeviceOrientationEvent.requestPermission();
-                    if (res === 'granted') {
-                        window.addEventListener('deviceorientation', handleOrientation, true);
-                    }
-                } catch (err) {}
-            } else {
-                if ('ondeviceorientationabsolute' in window) {
-                    window.addEventListener('deviceorientationabsolute', handleOrientation, true);
-                }
-                window.addEventListener('deviceorientation', handleOrientation, true);
-            }
-
-            map = L.map('map', { zoomControl: false, attributionControl: false });
-            photoLayer = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', { maxZoom: 18 }).addTo(map);
-            stdLayer = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', { maxZoom: 18 });
-
-            selfMarker = L.marker([0, 0], {
-                icon: L.divIcon({
-                    className: 'd-marker',
-                    html: '<div id="self-arrow" class="direction-marker"></div>',
-                    iconSize: [20, 20],
-                    iconAnchor: [10, 10]
-                })
-            }).addTo(map);
-
-            setupTwoFingerRotation();
-            restorePlots();
-
-            const p2pEntry = document.createElement('div');
-            p2pEntry.className = 'custom-menu-item';
-            p2pEntry.innerHTML = '＞ 2地点間ナビ計算機';
-            p2pEntry.onclick = () => {
-                const opts = savedPlots.map((p, i) => `<option value="${i}">${p.name}</option>`).join('');
-                document.getElementById('p2p-from').innerHTML = opts;
-                document.getElementById('p2p-to').innerHTML = opts;
-                calculateP2P();
-                document.getElementById('p2p-calc-panel').style.display = 'flex';
-                toggleMenu();
-            };
-            document.getElementById('menu-ext-area').appendChild(p2pEntry);
-
-            map.on('move', updateCenterInfo);
-
-            navigator.geolocation.watchPosition((pos) => {
-                const lat = pos.coords.latitude, lon = pos.coords.longitude;
-                selfPos = [lat, lon];
-                let m = "---";
-                try { m = mgrs.forward([lon, lat]); } catch (e) {}
-                document.getElementById('self-mgrs-c').innerText = m;
-                document.getElementById('self-mgrs-m').innerText = m;
-                updateSpeedDisplay(pos.coords.speed);
-
-                if (!window.initialSet) {
-                    map.setView(selfPos, 17);
-                    window.initialSet = true;
-                }
-                selfMarker.setLatLng(selfPos);
-                currentDeclination = -((lat - 37) * 0.2 + (lon - 135) * 0.1 + 7.5);
-                // 自分が移動した際も中心十字までの距離・方位をリアルタイム更新
-                updateCenterInfo();
-            }, null, { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 });
-        }
-
-        document.getElementById('plot-btn').onclick = () => {
-            const n = prompt("地点名:", "地点-" + (savedPlots.length + 1));
-            if (n) {
-                const c = map.getCenter();
-                saveAndPlot(c.lat, c.lng, mgrs.forward([c.lng, c.lat]), n);
-            }
-        };
-        document.getElementById('input-btn').onclick = () => document.getElementById('input-panel').style.display = 'flex';
-        document.getElementById('list-btn').onclick = () => {
-            document.getElementById('plot-list-content').innerHTML = savedPlots.map((p, i) =>
-                `<div style="border-bottom:1px solid #002200; padding:10px 0; display:flex; justify-content:space-between; align-items:center;">
-                    <div class="log-jump" onclick="jumpToPlot(${i})"><b>${p.name}</b><br><small>${p.mgrs}</small></div>
-                    <button onclick="deletePlot(${i})" style="color:red; background:none; border:1px solid red; padding:4px 8px;">消去</button>
-                </div>`
-            ).join('');
-            document.getElementById('plot-list-panel').style.display = 'flex';
-        };
-        window.deletePlot = (i) => {
-            savedPlots.splice(i, 1);
-            localStorage.setItem('tactical_plots', JSON.stringify(savedPlots));
-            restorePlots();
-            document.getElementById('list-btn').onclick();
-        };
-        document.getElementById('p2p-from').onchange = calculateP2P;
-        document.getElementById('p2p-to').onchange = calculateP2P;
-    </script>
-</body>
-</html>
+                d.style.cssText = `position:absolute;width:
