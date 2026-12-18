@@ -179,7 +179,7 @@
             align-items: center;
             gap: 8px;
             background: rgba(8, 22, 12, 0.95);
-            border: 1px solid #ff5555;
+            border: 1px solid #4dff88;
             border-radius: 8px;
             padding: 8px 12px;
             box-shadow: 0 6px 20px rgba(0, 0, 0, 0.7);
@@ -259,7 +259,6 @@
             background: linear-gradient(135deg, rgba(16, 62, 28, 0.92), rgba(5, 22, 10, 0.95));
         }
 
-        /* 北向は他のボタンと同じ緑色に統一 */
         #rot-reset-btn.t-btn {
             font-size: 11.5px;
         }
@@ -335,10 +334,13 @@
             box-shadow: 0 0 10px rgba(255, 232, 102, 0.3);
         }
         .symbol-glyph {
-            display: block;
-            font-size: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 26px;
+            font-size: 18px;
             font-weight: bold;
-            line-height: 1.2;
+            line-height: 1.1;
         }
         .symbol-name {
             display: block;
@@ -378,6 +380,7 @@
             font-size: 22px;
             font-weight: bold;
             text-shadow: 0 0 4px #000, 0 0 8px #000;
+            overflow: visible !important;
         }
         .wire-glyph-icon {
             display: flex;
@@ -385,9 +388,29 @@
             justify-content: center;
             font-size: 14px;
             font-weight: 900;
-            color: #ff4d4d;
+            color: #4dff88;
             text-shadow: 0 0 3px #000, 0 0 6px #000;
             pointer-events: none;
+        }
+        .fire-point-marker {
+            position: relative;
+            width: 28px;
+            height: 28px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .fire-point-num {
+            position: absolute;
+            top: -11px;
+            left: 20px;
+            font-family: monospace;
+            font-size: 16px;
+            font-weight: 800;
+            line-height: 1;
+            color: #ff6666;
+            text-shadow: 0 0 3px #000, 0 0 7px #000;
+            white-space: nowrap;
         }
         .leaflet-popup-content-wrapper { background: #050f08 !important; color: #5cff9d !important; border: 1px solid #00ff66; border-radius: 6px; }
         .popup-del-btn {
@@ -474,7 +497,7 @@
         <button id="rot-reset-btn" class="t-btn" type="button" onclick="resetMapRotation()" title="タップで北向き(0°)に戻す">北向</button>
 
         <div id="wire-draw-bar">
-            <span id="wire-status" style="font-size:11px; color:#ff9999; font-weight:bold;">鉄条網: 地図タップで追加 (0点)</span>
+            <span id="wire-status" style="font-size:11px; color:#7cffaa; font-weight:bold;">鉄条網: 地図タップで追加 (0点)</span>
             <button class="wire-bar-btn" type="button" onclick="finishWireDrawing()">確定</button>
             <button class="wire-bar-btn cancel" type="button" onclick="cancelWireDrawing()">取消</button>
         </div>
@@ -484,7 +507,7 @@
         <div style="font-size:14px; margin-bottom:10px; border-bottom:1px solid rgba(0,255,102,0.5); padding-bottom:6px;">中心点をマーク</div>
         <label style="font-size:10px; color:#79b88c;">地点名</label>
         <input type="text" id="plot-name-input" class="ext-input" placeholder="名称">
-        <label style="font-size:10px; color:#79b88c;">マーク選択 (12種)</label>
+        <label style="font-size:10px; color:#79b88c;">マーク選択 (10種)</label>
         <div id="symbol-grid" class="symbol-grid"></div>
         <div style="display:flex; gap:10px;">
             <button class="t-btn" style="position:static; display:block; flex:1; width:auto;" onclick="confirmCenterPlot()">プロット</button>
@@ -529,11 +552,13 @@
         let systemInitialized = false;
         let selectedPlotIndex = null;
 
-        // 有刺鉄線（✖︎ライン）描画状態
+        // 有刺鉄線（緑✕ライン）描画状態
         let wireDraft = null;
         let wireGlyphMarkers = [];
 
         const DEFAULT_SELF_COLOR = '#00ff66';
+        const WIRE_COLOR = '#4dff88';
+        const MINE_COLOR = '#4dff88';
 
         const NFA_RINGS = [
             { radius: 200, color: '#ff4433', fillColor: '#ff3322', fillOpacity: 0.08, weight: 2 },
@@ -542,35 +567,34 @@
         ];
         const NFA_PRIORITY_RINGS = [...NFA_RINGS].sort((a, b) => a.radius - b.radius);
 
+        // 合計10種
         const MARK_SYMBOLS = [
-            { id: 'dot',      glyph: '●',  name: '拠点',      color: '#ff3b3b' },
-            { id: 'cross',    glyph: '✚',  name: '医療/救護', color: '#ff5252' },
-            { id: 'target',   glyph: '◎',  name: '目標',      color: '#ffaa00' },
-            { id: 'flag',     glyph: '⚑',  name: 'CP/旗',     color: '#ffe866' },
-            { id: 'warn',     glyph: '▲',  name: '警戒',      color: '#ff7b00' },
-            { id: 'star',     glyph: '★',  name: '重要',      color: '#ffe866' },
-            { id: 'diamond',  glyph: '◆',  name: '観測',      color: '#38f8ff' },
-            { id: 'wire',     glyph: '✖線', name: '鉄条網',    color: '#ff4d4d', isLine: true },
-            { id: 'mine',     glyph: '⛨',  name: '地雷',      color: '#ff9d2e', isMine: true },
-            { id: 'check',    glyph: '✔',  name: '確保済',    color: '#5cff9d' },
-            { id: 'pin',      glyph: '⌖',  name: '照準点',    color: '#ff5252' },
-            { id: 'x-mark',   glyph: '✕',  name: '障害/閉鎖', color: '#ff3b3b' }
+            { id: 'dot',      glyph: '●', name: '拠点',   color: '#ff3b3b' },
+            { id: 'cross',    glyph: '✚', name: '医療/救護', color: '#ff5252' },
+            { id: 'target',   glyph: '◎', name: '目標',   color: '#ffaa00' },
+            { id: 'flag',     glyph: '⚑', name: 'CP/旗',  color: '#ffe866' },
+            { id: 'warn',     glyph: '▲', name: '警戒',   color: '#ff7b00', defaultName: '斥候-1' },
+            { id: 'star',     glyph: '★', name: '重要',   color: '#ffe866' },
+            { id: 'diamond',  glyph: '◆', name: '観測',   color: '#38f8ff' },
+            { id: 'wire',     glyph: '✕', name: '鉄条網', color: WIRE_COLOR, isLine: true },
+            { id: 'mine',     glyph: '⛨', name: '地雷',   color: MINE_COLOR, isMine: true },
+            { id: 'pin',      glyph: '⌖', name: '火点',   color: '#ff5252', isFirePoint: true, defaultName: '火点-' }
         ];
         let selectedSymbolId = MARK_SYMBOLS[0].id;
 
         const faceFull = document.getElementById('face-full'), faceMini = document.getElementById('mini-face');
         let savedPlots = JSON.parse(localStorage.getItem('tactical_plots') || '[]').map(p => ({
             ...p,
-            symbol: p.symbol || 'dot',
+            symbol: (p.symbol === 'check' || p.symbol === 'x-mark') ? 'dot' : (p.symbol || 'dot'),
             nfaVisible: (p.symbol === 'pin') ? (p.nfaVisible !== false) : false
         }));
         let markersOnMap = [];
         let nfaCirclesOnMap = [];
 
-        function getMineSymbolHtml(color) {
+        function getMineSymbolHtml(color = MINE_COLOR) {
             return `
                 <svg width="26" height="26" viewBox="0 0 26 26" style="filter: drop-shadow(0 0 3px #000);">
-                    <circle cx="13" cy="14" r="7" fill="rgba(20,10,0,0.85)" stroke="${color}" stroke-width="2.2" />
+                    <circle cx="13" cy="14" r="7" fill="rgba(0,26,10,0.85)" stroke="${color}" stroke-width="2.2" />
                     <line x1="13" y1="2" x2="13" y2="7" stroke="${color}" stroke-width="2" />
                     <line x1="13" y1="21" x2="13" y2="25" stroke="${color}" stroke-width="2" />
                     <line x1="2" y1="14" x2="6" y2="14" stroke="${color}" stroke-width="2" />
@@ -578,6 +602,21 @@
                     <circle cx="13" cy="14" r="2.2" fill="${color}" />
                 </svg>
             `;
+        }
+
+        function getFireCrossOnlyHtml(color = '#ff5252') {
+            return `
+                <svg width="28" height="28" viewBox="0 0 28 28" style="filter: drop-shadow(0 0 3px #000);">
+                    <line x1="14" y1="2" x2="14" y2="26" stroke="${color}" stroke-width="1.35" />
+                    <line x1="2" y1="14" x2="26" y2="14" stroke="${color}" stroke-width="1.35" />
+                </svg>
+            `;
+        }
+
+        function extractFirePointNumber(name) {
+            if (!name) return '';
+            const match = String(name).match(/(\d+)\s*$/);
+            return match ? match[1] : '';
         }
 
         function getActiveNfaColorForSelf() {
@@ -601,14 +640,22 @@
             arrow.style.filter = `drop-shadow(0 0 7px ${color})`;
         }
 
+        function getDefaultNameForSymbol(sym) {
+            if (sym && sym.defaultName) return sym.defaultName;
+            return "地点-" + (savedPlots.length + 1);
+        }
+
         function renderSymbolGrid() {
             const grid = document.getElementById('symbol-grid');
             if (!grid) return;
             grid.innerHTML = MARK_SYMBOLS.map(sym => {
                 const active = sym.id === selectedSymbolId ? 'selected' : '';
-                const glyphHtml = sym.isMine
-                    ? `<span class="symbol-glyph">${getMineSymbolHtml(sym.color)}</span>`
-                    : `<span class="symbol-glyph" style="color:${sym.color};">${sym.glyph}</span>`;
+                let glyphHtml = `<span class="symbol-glyph" style="color:${sym.color};">${sym.glyph}</span>`;
+                if (sym.isMine) {
+                    glyphHtml = `<span class="symbol-glyph">${getMineSymbolHtml(sym.color)}</span>`;
+                } else if (sym.isFirePoint) {
+                    glyphHtml = `<span class="symbol-glyph">${getFireCrossOnlyHtml(sym.color)}</span>`;
+                }
                 return `
                     <div class="symbol-item ${active}" onclick="selectMarkSymbol('${sym.id}')" title="${sym.name}">
                         ${glyphHtml}
@@ -619,7 +666,19 @@
         }
 
         window.selectMarkSymbol = (id) => {
+            const prevSym = getSymbolObj(selectedSymbolId);
+            const nameInput = document.getElementById('plot-name-input');
+            const currentVal = nameInput ? nameInput.value.trim() : '';
+            const wasAutoName = !currentVal
+                || /^地点-\d+$/.test(currentVal)
+                || currentVal === '斥候-1'
+                || currentVal === '火点-';
+
             selectedSymbolId = id;
+            const nextSym = getSymbolObj(id);
+            if (nameInput && wasAutoName) {
+                nameInput.value = getDefaultNameForSymbol(nextSym);
+            }
             renderSymbolGrid();
         };
 
@@ -837,10 +896,10 @@
             wireDraft = {
                 name,
                 points: [[c.lat, c.lng]],
-                line: L.polyline([[c.lat, c.lng]], { color: '#ff4d4d', weight: 2.5, dashArray: '4,6' }).addTo(map),
+                line: L.polyline([[c.lat, c.lng]], { color: WIRE_COLOR, weight: 2.5, dashArray: '4,6' }).addTo(map),
                 markers: []
             };
-            const dot = L.circleMarker([c.lat, c.lng], { radius: 4, color: '#ff4d4d', fillColor: '#ff4d4d', fillOpacity: 1 }).addTo(map);
+            const dot = L.circleMarker([c.lat, c.lng], { radius: 4, color: WIRE_COLOR, fillColor: WIRE_COLOR, fillOpacity: 1 }).addTo(map);
             wireDraft.markers.push(dot);
             updateWireDraftBar();
         }
@@ -850,7 +909,7 @@
             const pt = [latlng.lat, latlng.lng];
             wireDraft.points.push(pt);
             wireDraft.line.setLatLngs(wireDraft.points);
-            const dot = L.circleMarker(pt, { radius: 4, color: '#ff4d4d', fillColor: '#ff4d4d', fillOpacity: 1 }).addTo(map);
+            const dot = L.circleMarker(pt, { radius: 4, color: WIRE_COLOR, fillColor: WIRE_COLOR, fillOpacity: 1 }).addTo(map);
             wireDraft.markers.push(dot);
             updateWireDraftBar();
         }
@@ -943,20 +1002,30 @@
 
         function addMarkerToMap(p, index) {
             const sym = getSymbolObj(p.symbol);
+            const popupGlyph = sym.isMine ? '⛨' : (sym.isFirePoint ? '✚' : sym.glyph);
             const popupHtml =
-                `<b>${sym.isMine ? '⛨' : sym.glyph} ${p.name}</b><br>MGRS: ${p.mgrs}<br>距離: ${p.dist}` +
+                `<b>${popupGlyph} ${p.name}</b><br>MGRS: ${p.mgrs}<br>距離: ${p.dist}` +
                 `<div><button class="popup-del-btn" type="button" onclick="deletePlotFromPopup(${index})">削除</button></div>`;
 
             if (p.type === 'line' && Array.isArray(p.points) && p.points.length >= 2) {
-                const poly = L.polyline(p.points, { color: '#ff4d4d', weight: 2 }).addTo(map);
+                const poly = L.polyline(p.points, { color: WIRE_COLOR, weight: 2 }).addTo(map);
                 poly.bindPopup(popupHtml);
                 markersOnMap.push(poly);
                 return;
             }
 
-            const iconHtml = sym.isMine
-                ? getMineSymbolHtml(sym.color)
-                : `<div style="color:${sym.color};">${sym.glyph}</div>`;
+            let iconHtml = `<div style="color:${sym.color};">${sym.glyph}</div>`;
+            if (sym.isMine) {
+                iconHtml = getMineSymbolHtml(MINE_COLOR);
+            } else if (sym.isFirePoint) {
+                const numStr = extractFirePointNumber(p.name);
+                iconHtml = `
+                    <div class="fire-point-marker">
+                        ${getFireCrossOnlyHtml(sym.color)}
+                        ${numStr ? `<span class="fire-point-num">${numStr}</span>` : ''}
+                    </div>
+                `;
+            }
 
             const icon = L.divIcon({
                 className: 'custom-marker-html',
@@ -1021,9 +1090,9 @@
 
         window.confirmCenterPlot = () => {
             if (!map) return;
-            const nameInput = document.getElementById('plot-name-input');
-            const name = (nameInput && nameInput.value.trim()) ? nameInput.value.trim() : ("地点-" + (savedPlots.length + 1));
             const sym = getSymbolObj(selectedSymbolId);
+            const nameInput = document.getElementById('plot-name-input');
+            const name = (nameInput && nameInput.value.trim()) ? nameInput.value.trim() : getDefaultNameForSymbol(sym);
             closePanel('plot-select-panel');
 
             if (sym.isLine) {
@@ -1258,8 +1327,9 @@
         }
 
         document.getElementById('plot-btn').onclick = () => {
+            const sym = getSymbolObj(selectedSymbolId);
             const nameInput = document.getElementById('plot-name-input');
-            if (nameInput) nameInput.value = "地点-" + (savedPlots.length + 1);
+            if (nameInput) nameInput.value = getDefaultNameForSymbol(sym);
             renderSymbolGrid();
             document.getElementById('plot-select-panel').style.display = 'flex';
         };
@@ -1267,7 +1337,7 @@
         document.getElementById('list-btn').onclick = () => {
             document.getElementById('plot-list-content').innerHTML = savedPlots.map((p, i) => {
                 const sym = getSymbolObj(p.symbol);
-                const glyphText = sym.isMine ? '⛨' : sym.glyph;
+                const glyphText = sym.isMine ? '⛨' : (sym.isFirePoint ? '✚' : sym.glyph);
                 const nfaBadge = (p.symbol === 'pin')
                     ? ` <small style="color:#ff8a8a;">[NFA:${p.nfaVisible !== false ? 'ON' : 'OFF'}]</small>`
                     : '';
