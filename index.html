@@ -850,17 +850,25 @@
             toggleMenu();
         }
 
+        function getSelfArrowAngle() {
+            // コンパス未取得時は北(0°)基準で地図回転に追従させる
+            const heading = (currentTrueHeading !== null && !isNaN(currentTrueHeading)) ? currentTrueHeading : 0;
+            return (heading - mapRotationDeg + 360) % 360;
+        }
+
+        function updateSelfArrowTransform() {
+            const arrow = document.getElementById('self-arrow');
+            if (!arrow) return;
+            arrow.style.transform = `rotate(${getSelfArrowAngle()}deg)`;
+        }
+
         function applyMapRotation(deg) {
             mapRotationDeg = ((deg % 360) + 360) % 360;
             const mapEl = document.getElementById('map');
             if (mapEl) {
                 mapEl.style.transform = `rotate(${-mapRotationDeg}deg)`;
             }
-            const arrow = document.getElementById('self-arrow');
-            if (arrow && currentTrueHeading !== null) {
-                const relDeg = (currentTrueHeading - mapRotationDeg + 360) % 360;
-                arrow.style.transform = `rotate(${relDeg}deg)`;
-            }
+            updateSelfArrowTransform();
         }
 
         window.resetMapRotation = () => {
@@ -885,10 +893,7 @@
             document.getElementById('mil-display-f').innerText = milStr + " MIL";
             document.getElementById('mini-val').innerText = milStr;
 
-            const arrow = document.getElementById('self-arrow');
-            if (arrow) {
-                arrow.style.transform = `rotate(${(trueH - mapRotationDeg + 360) % 360}deg)`;
-            }
+            updateSelfArrowTransform();
         }
 
         function getMilBearing(p1, p2) {
@@ -1450,6 +1455,7 @@
                     iconAnchor: [10, 10]
                 })
             }).addTo(map);
+            updateSelfArrowTransform();
 
             map.on('click', (e) => {
                 if (wireDraft) {
