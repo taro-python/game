@@ -352,6 +352,44 @@
             text-overflow: ellipsis;
         }
 
+        /* 階層化ログスタイル */
+        .log-group {
+            border: 1px solid rgba(0, 255, 102, 0.25);
+            border-radius: 6px;
+            margin-bottom: 8px;
+            background: rgba(0, 20, 9, 0.65);
+            overflow: hidden;
+        }
+        .log-group-header {
+            padding: 8px 10px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #9effc4;
+            background: rgba(0, 38, 17, 0.75);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(0, 255, 102, 0.18);
+        }
+        .log-subgroup-title {
+            padding: 5px 10px 3px 16px;
+            font-size: 11px;
+            font-weight: 700;
+            color: #ffe866;
+            border-top: 1px dashed rgba(0, 255, 102, 0.14);
+        }
+        .log-item-row {
+            border-bottom: 1px solid rgba(0, 255, 102, 0.12);
+            padding: 7px 10px 7px 22px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+        }
+        .log-item-row:last-child {
+            border-bottom: none;
+        }
+
         .result-box {
             background: rgba(0, 32, 12, 0.85);
             border: 1px solid rgba(0, 255, 102, 0.55);
@@ -363,7 +401,7 @@
         .result-val { color: #ffe866; font-weight: bold; }
 
         .custom-menu-item { cursor: pointer; padding: 15px; border-bottom: 1px solid rgba(0, 255, 102, 0.16); color: #5cff9d; font-size: 13px; width: 100%; }
-        .log-jump { cursor: pointer; flex-grow: 1; padding-right: 8px; }
+        .log-jump { cursor: pointer; flex-grow: 1; padding-right: 6px; }
         .direction-marker {
             width: 0;
             height: 0;
@@ -569,16 +607,16 @@
 
         // 合計10種
         const MARK_SYMBOLS = [
-            { id: 'dot',      glyph: '●', name: '拠点',   color: '#ff3b3b' },
+            { id: 'dot',      glyph: '●', name: '拠点',      color: '#ff3b3b' },
             { id: 'cross',    glyph: '✚', name: '医療/救護', color: '#ff5252' },
-            { id: 'target',   glyph: '◎', name: '目標',   color: '#ffaa00' },
-            { id: 'flag',     glyph: '⚑', name: 'CP/旗',  color: '#ffe866' },
-            { id: 'warn',     glyph: '▲', name: '警戒',   color: '#ff7b00', defaultName: '斥候-1' },
-            { id: 'star',     glyph: '★', name: '重要',   color: '#ffe866' },
-            { id: 'diamond',  glyph: '◆', name: '観測',   color: '#38f8ff' },
-            { id: 'wire',     glyph: '✕', name: '鉄条網', color: WIRE_COLOR, isLine: true },
-            { id: 'mine',     glyph: '⛨', name: '地雷',   color: MINE_COLOR, isMine: true },
-            { id: 'pin',      glyph: '⌖', name: '火点',   color: '#ff5252', isFirePoint: true, defaultName: '火点-' }
+            { id: 'target',   glyph: '◎', name: '目標',      color: '#ffaa00' },
+            { id: 'flag',     glyph: '⚑', name: 'CP/旗',     color: '#ffe866' },
+            { id: 'warn',     glyph: '▲', name: '警戒',      color: '#ff7b00', defaultName: '斥候-1' },
+            { id: 'star',     glyph: '★', name: '重要',      color: '#ffe866' },
+            { id: 'diamond',  glyph: '◆', name: '観測',      color: '#38f8ff' },
+            { id: 'wire',     glyph: '✕', name: '鉄条網',    color: WIRE_COLOR, isLine: true },
+            { id: 'mine',     glyph: '⛨', name: '地雷',      color: MINE_COLOR, isMine: true },
+            { id: 'pin',      glyph: '⌖', name: '火点',      color: '#ff5252', isFirePoint: true, defaultName: '火点-' }
         ];
         let selectedSymbolId = MARK_SYMBOLS[0].id;
 
@@ -586,7 +624,7 @@
         let savedPlots = JSON.parse(localStorage.getItem('tactical_plots') || '[]').map(p => ({
             ...p,
             symbol: (p.symbol === 'check' || p.symbol === 'x-mark') ? 'dot' : (p.symbol || 'dot'),
-            nfaVisible: (p.symbol === 'pin') ? (p.nfaVisible !== false) : false
+            nfaVisible: (p.symbol === 'pin') ? (p.nfaVisible === true) : false
         }));
         let markersOnMap = [];
         let nfaCirclesOnMap = [];
@@ -622,7 +660,7 @@
         function getActiveNfaColorForSelf() {
             if (!map || !selfPos) return DEFAULT_SELF_COLOR;
             const selfLatLng = L.latLng(selfPos);
-            const activePins = savedPlots.filter(p => p.symbol === 'pin' && p.nfaVisible !== false);
+            const activePins = savedPlots.filter(p => p.symbol === 'pin' && p.nfaVisible === true);
             if (activePins.length === 0) return DEFAULT_SELF_COLOR;
 
             for (const ring of NFA_PRIORITY_RINGS) {
@@ -666,7 +704,6 @@
         }
 
         window.selectMarkSymbol = (id) => {
-            const prevSym = getSymbolObj(selectedSymbolId);
             const nameInput = document.getElementById('plot-name-input');
             const currentVal = nameInput ? nameInput.value.trim() : '';
             const wasAutoName = !currentVal
@@ -703,7 +740,7 @@
                 btn.classList.remove('visible');
                 return;
             }
-            const isOn = plot.nfaVisible !== false;
+            const isOn = plot.nfaVisible === true;
             btn.classList.add('visible');
             btn.classList.toggle('nfa-on', isOn);
             btn.textContent = 'NFA';
@@ -713,7 +750,7 @@
             if (selectedPlotIndex === null || !savedPlots[selectedPlotIndex]) return;
             const plot = savedPlots[selectedPlotIndex];
             if (plot.symbol !== 'pin') return;
-            plot.nfaVisible = !(plot.nfaVisible !== false);
+            plot.nfaVisible = !(plot.nfaVisible === true);
             savePlotsToStorage();
             restorePlots();
             updateNfaToggleButton();
@@ -799,7 +836,7 @@
 
         window.recenterMap = () => {
             if (!map || !selfPos) return;
-            map.setView(selfPos, Math.max(map.getZoom(), 17));
+            map.setView(selfPos, map.getZoom());
             refreshMapLayout();
         };
 
@@ -1047,7 +1084,7 @@
             });
             markersOnMap.push(marker);
 
-            if (p.symbol === 'pin' && p.nfaVisible !== false) {
+            if (p.symbol === 'pin' && p.nfaVisible === true) {
                 NFA_RINGS.forEach(ring => {
                     const circle = L.circle([p.lat, p.lng], {
                         radius: ring.radius,
@@ -1076,12 +1113,11 @@
 
         function saveAndPlot(lat, lng, mgrsCoord, name, symbolId = selectedSymbolId) {
             let dStr = selfPos ? `${Math.round(L.latLng(selfPos).distanceTo([lat, lng]))}m` : "---";
-            const isPin = symbolId === 'pin';
-            const newPlot = { type: 'point', lat, lng, mgrs: mgrsCoord, name, dist: dStr, symbol: symbolId, nfaVisible: isPin };
+            const newPlot = { type: 'point', lat, lng, mgrs: mgrsCoord, name, dist: dStr, symbol: symbolId, nfaVisible: false };
             savedPlots.push(newPlot);
             savePlotsToStorage();
             restorePlots();
-            if (isPin) {
+            if (symbolId === 'pin') {
                 selectedPlotIndex = savedPlots.length - 1;
                 updateNfaToggleButton();
             }
@@ -1159,6 +1195,14 @@
             let startRotation = 0;
             let lockedMode = null;
 
+            // 1本指ダブルタップ後ドラッグズーム用状態
+            let lastTapTime = 0;
+            let lastTapX = 0;
+            let lastTapY = 0;
+            let isDoubleTapDragZoom = false;
+            let dragZoomStartY = 0;
+            let dragZoomStartZoom = 0;
+
             const getTouchAngle = (t1, t2) => {
                 return Math.atan2(t2.clientY - t1.clientY, t2.clientX - t1.clientX) * 180 / Math.PI;
             };
@@ -1178,18 +1222,51 @@
                 if (map && map.touchZoom) map.touchZoom.enable();
             };
 
+            const endDoubleTapDragZoom = () => {
+                if (!isDoubleTapDragZoom) return;
+                isDoubleTapDragZoom = false;
+                if (map && map.dragging) map.dragging.enable();
+            };
+
             viewport.addEventListener('touchstart', (e) => {
                 if (e.touches.length === 2) {
+                    endDoubleTapDragZoom();
                     initialAngle = getTouchAngle(e.touches[0], e.touches[1]);
                     initialDist = getTouchDist(e.touches[0], e.touches[1]);
                     startRotation = mapRotationDeg;
                     lockedMode = null;
                 } else if (e.touches.length > 2) {
                     releaseGestureLock();
+                    endDoubleTapDragZoom();
+                } else if (e.touches.length === 1 && map) {
+                    const t = e.touches[0];
+                    const now = Date.now();
+                    const dt = now - lastTapTime;
+                    const dist = Math.hypot(t.clientX - lastTapX, t.clientY - lastTapY);
+                    if (dt > 0 && dt <= 320 && dist <= 32) {
+                        isDoubleTapDragZoom = true;
+                        dragZoomStartY = t.clientY;
+                        dragZoomStartZoom = map.getZoom();
+                        if (map.dragging) map.dragging.disable();
+                        lastTapTime = 0;
+                    } else {
+                        lastTapTime = now;
+                        lastTapX = t.clientX;
+                        lastTapY = t.clientY;
+                    }
                 }
             }, { passive: true });
 
             viewport.addEventListener('touchmove', (e) => {
+                if (e.touches.length === 1 && isDoubleTapDragZoom && map) {
+                    const dy = e.touches[0].clientY - dragZoomStartY;
+                    const minZoom = map.getMinZoom() ?? 1;
+                    const maxZoom = map.getMaxZoom() ?? 18;
+                    const nextZoom = Math.max(minZoom, Math.min(maxZoom, dragZoomStartZoom + dy * 0.025));
+                    map.setZoom(nextZoom, { animate: false });
+                    return;
+                }
+
                 if (e.touches.length !== 2 || initialAngle === null || initialDist === null) return;
 
                 const currentAngle = getTouchAngle(e.touches[0], e.touches[1]);
@@ -1216,6 +1293,9 @@
             }, { passive: true });
 
             const onTouchEndOrCancel = (e) => {
+                if (e.touches.length === 0) {
+                    endDoubleTapDragZoom();
+                }
                 if (e.touches.length < 2) {
                     releaseGestureLock();
                 } else {
@@ -1259,7 +1339,7 @@
 
             attachOrientationListeners();
 
-            map = L.map('map', { zoomControl: false, attributionControl: false }).setView([43.8, 143.9], 13);
+            map = L.map('map', { zoomControl: false, attributionControl: false, zoomSnap: 0.25 }).setView([43.8, 143.9], 13);
             photoLayer = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', { maxZoom: 18 }).addTo(map);
             stdLayer = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', { maxZoom: 18 });
 
@@ -1326,6 +1406,62 @@
             }
         }
 
+        function renderGroupedPlotList() {
+            const container = document.getElementById('plot-list-content');
+            if (!container) return;
+
+            if (savedPlots.length === 0) {
+                container.innerHTML = '<div style="color:#79b88c; font-size:12px; padding:12px 0;">記録された地点はありません。</div>';
+                return;
+            }
+
+            // 種別(symbol) -> 地点名(name) の2階建てで集約
+            const bySymbol = new Map();
+            savedPlots.forEach((p, idx) => {
+                const symKey = p.symbol || 'dot';
+                if (!bySymbol.has(symKey)) bySymbol.set(symKey, new Map());
+                const byName = bySymbol.get(symKey);
+                const nameKey = p.name || '無題';
+                if (!byName.has(nameKey)) byName.set(nameKey, []);
+                byName.get(nameKey).push({ plot: p, index: idx });
+            });
+
+            let html = '';
+            MARK_SYMBOLS.forEach(sym => {
+                const byName = bySymbol.get(sym.id);
+                if (!byName) return;
+
+                let totalCount = 0;
+                byName.forEach(arr => { totalCount += arr.length; });
+                const groupGlyph = sym.isMine ? '⛨' : (sym.isFirePoint ? '✚' : sym.glyph);
+
+                html += `<div class="log-group">`;
+                html += `<div class="log-group-header"><span><span style="color:${sym.color};">${groupGlyph}</span> ${sym.name}</span><span>${totalCount}件</span></div>`;
+
+                byName.forEach((entries, nameKey) => {
+                    html += `<div class="log-subgroup-title">└ ${nameKey} (${entries.length})</div>`;
+                    entries.forEach(({ plot: p, index: i }) => {
+                        const nfaBadge = (p.symbol === 'pin')
+                            ? ` <small style="color:#ff8a8a;">[NFA:${p.nfaVisible === true ? 'ON' : 'OFF'}]</small>`
+                            : '';
+                        html += `
+                            <div class="log-item-row">
+                                <div class="log-jump" onclick="jumpToPlot(${i})">
+                                    <b>#${i + 1}</b>${nfaBadge}<br>
+                                    <small>${p.mgrs} / ${p.dist || '---'}</small>
+                                </div>
+                                <button onclick="deletePlot(${i})" style="color:#ff5555; background:rgba(60,0,0,0.4); border:1px solid #ff5555; border-radius:4px; padding:4px 8px;">消去</button>
+                            </div>
+                        `;
+                    });
+                });
+
+                html += `</div>`;
+            });
+
+            container.innerHTML = html;
+        }
+
         document.getElementById('plot-btn').onclick = () => {
             const sym = getSymbolObj(selectedSymbolId);
             const nameInput = document.getElementById('plot-name-input');
@@ -1335,17 +1471,7 @@
         };
         document.getElementById('input-btn').onclick = () => document.getElementById('input-panel').style.display = 'flex';
         document.getElementById('list-btn').onclick = () => {
-            document.getElementById('plot-list-content').innerHTML = savedPlots.map((p, i) => {
-                const sym = getSymbolObj(p.symbol);
-                const glyphText = sym.isMine ? '⛨' : (sym.isFirePoint ? '✚' : sym.glyph);
-                const nfaBadge = (p.symbol === 'pin')
-                    ? ` <small style="color:#ff8a8a;">[NFA:${p.nfaVisible !== false ? 'ON' : 'OFF'}]</small>`
-                    : '';
-                return `<div style="border-bottom:1px solid #163320; padding:10px 0; display:flex; justify-content:space-between; align-items:center;">
-                    <div class="log-jump" onclick="jumpToPlot(${i})"><b><span style="color:${sym.color};">${glyphText}</span> ${p.name}</b>${nfaBadge}<br><small>${p.mgrs}</small></div>
-                    <button onclick="deletePlot(${i})" style="color:#ff5555; background:rgba(60,0,0,0.4); border:1px solid #ff5555; border-radius:4px; padding:4px 8px;">消去</button>
-                </div>`;
-            }).join('');
+            renderGroupedPlotList();
             document.getElementById('plot-list-panel').style.display = 'flex';
         };
         window.deletePlot = (i) => {
@@ -1359,7 +1485,7 @@
             restorePlots();
             updateNfaToggleButton();
             updateSelfMarkerNfaColor();
-            document.getElementById('list-btn').onclick();
+            renderGroupedPlotList();
         };
         document.getElementById('p2p-from').onchange = calculateP2P;
         document.getElementById('p2p-to').onchange = calculateP2P;
