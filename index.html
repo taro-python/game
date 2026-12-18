@@ -259,28 +259,22 @@
             background: linear-gradient(135deg, rgba(16, 62, 28, 0.92), rgba(5, 22, 10, 0.95));
         }
 
+        /* 北向は他のボタンと同じ緑色に統一 */
         #rot-reset-btn.t-btn {
-            color: #ffe866;
-            border-color: rgba(255, 220, 75, 0.72);
-            border-left: 3px solid #ffd83b;
-            background: linear-gradient(135deg, rgba(44, 38, 8, 0.9), rgba(16, 14, 4, 0.95));
             font-size: 11.5px;
         }
 
-        /* 右列：NFAは現在地（bottom: 212px）の上に配置 */
+        /* NFA：非表示中（OFF）は緑、表示中（ON）は赤 */
         #nfa-toggle-btn.t-btn {
             bottom: calc(254px + env(safe-area-inset-bottom));
             right: calc(12px + env(safe-area-inset-right));
-            color: #ff8a8a;
-            border-color: rgba(255, 90, 90, 0.85);
-            border-left: 3px solid #ff3b3b;
-            background: linear-gradient(135deg, rgba(58, 16, 16, 0.92), rgba(22, 5, 5, 0.96));
         }
         #nfa-toggle-btn.t-btn.nfa-on {
-            color: #ffe866;
-            border-color: #ff6644;
-            border-left-color: #ff4422;
-            background: linear-gradient(135deg, rgba(72, 22, 14, 0.94), rgba(28, 7, 4, 0.97));
+            color: #ff9c9c;
+            border-color: rgba(255, 90, 90, 0.9);
+            border-left: 3px solid #ff3b3b;
+            background: linear-gradient(135deg, rgba(64, 16, 16, 0.92), rgba(22, 5, 5, 0.96));
+            box-shadow: 0 3px 12px rgba(0, 0, 0, 0.45), 0 0 10px rgba(255, 59, 59, 0.25);
         }
 
         /* 右側縦列（上から下へ整列） */
@@ -389,7 +383,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 15px;
+            font-size: 14px;
             font-weight: 900;
             color: #ff4d4d;
             text-shadow: 0 0 3px #000, 0 0 6px #000;
@@ -536,7 +530,8 @@
         let selectedPlotIndex = null;
 
         // 有刺鉄線（✖︎ライン）描画状態
-        let wireDraft = null; // { name, points: [[lat,lng], ...], line: L.polyline, markers: [] }
+        let wireDraft = null;
+        let wireGlyphMarkers = [];
 
         const DEFAULT_SELF_COLOR = '#00ff66';
 
@@ -894,29 +889,56 @@
             updateWireDraftBar();
         };
 
-        function addWireGlyphsToMap(points, popupHtml) {
-            for (let i = 0; i < points.length - 1; i++) {
-                const a = L.latLng(points[i]);
-                const b = L.latLng(points[i + 1]);
-                const dist = a.distanceTo(b);
-                const steps = Math.max(1, Math.min(24, Math.floor(dist / 22)));
-                for (let s = 0; s <= steps; s++) {
-                    const t = s / steps;
-                    const lat = a.lat + (b.lat - a.lat) * t;
-                    const lng = a.lng + (b.lng - a.lng) * t;
-                    const xIcon = L.divIcon({
-                        className: 'wire-glyph-icon',
-                        html: '✕',
-                        iconSize: [16, 16],
-                        iconAnchor: [8, 8]
-                    });
-                    const m = L.marker([lat, lng], { icon: xIcon, interactive: s === Math.floor(steps / 2) }).addTo(map);
-                    if (popupHtml && s === Math.floor(steps / 2)) {
-                        m.bindPopup(popupHtml);
+        function getWireSpacingMetersByZoom(zoom) {
+            if (zoom >= 18) return 8;
+            if (zoom >= 17) return 14;
+            if (zoom >= 16) return 26;
+            if (zoom >= 15) return 52;
+            if (zoom >= 14) return 105;
+            if (zoom >= 13) return 210;
+            return 420;
+        }
+
+        function refreshWireGlyphs() {
+            if (!map) return;
+            wireGlyphMarkers.forEach(m => map.removeLayer(m));
+            wireGlyphMarkers = [];
+
+            const spacingM = getWireSpacingMetersByZoom(map.getZoom());
+
+            savedPlots.forEach((p, index) => {
+                if (!(p.type === 'line' && Array.isArray(p.points) && p.points.length >= 2)) return;
+                const sym = getSymbolObj(p.symbol);
+                const popupHtml =
+                    `<b>${sym.glyph} ${p.name}</b><br>MGRS: ${p.mgrs}<br>距離: ${p.dist}` +
+                    `<div><button class="popup-del-btn" type="button" onclick="deletePlotFromPopup(${index})">削除</button></div>`;
+
+                for (let i = 0; i < p.points.length - 1; i++) {
+                    const a = L.latLng(p.points[i]);
+                    const b = L.latLng(p.points[i + 1]);
+                    const dist = a.distanceTo(b);
+                    const steps = Math.max(1, Math.min(48, Math.round(dist / spacingM)));
+                    const midIdx = Math.floor(steps / 2);
+
+                    for (let s = 0; s <= steps; s++) {
+                        const t = s / steps;
+                        const lat = a.lat + (b.lat - a.lat) * t;
+                        const lng = a.lng + (b.lng - a.lng) * t;
+                        const isPopupAnchor = (i === Math.floor((p.points.length - 1) / 2) && s === midIdx);
+                        const xIcon = L.divIcon({
+                            className: 'wire-glyph-icon',
+                            html: '✕',
+                            iconSize: [16, 16],
+                            iconAnchor: [8, 8]
+                        });
+                        const m = L.marker([lat, lng], { icon: xIcon, interactive: isPopupAnchor }).addTo(map);
+                        if (isPopupAnchor) {
+                            m.bindPopup(popupHtml);
+                        }
+                        wireGlyphMarkers.push(m);
                     }
-                    markersOnMap.push(m);
                 }
-            }
+            });
         }
 
         function addMarkerToMap(p, index) {
@@ -929,7 +951,6 @@
                 const poly = L.polyline(p.points, { color: '#ff4d4d', weight: 2 }).addTo(map);
                 poly.bindPopup(popupHtml);
                 markersOnMap.push(poly);
-                addWireGlyphsToMap(p.points, popupHtml);
                 return;
             }
 
@@ -980,6 +1001,7 @@
             nfaCirclesOnMap.forEach(c => map.removeLayer(c));
             nfaCirclesOnMap = [];
             savedPlots.forEach((p, idx) => addMarkerToMap(p, idx));
+            refreshWireGlyphs();
             updateSelfMarkerNfaColor();
         }
 
@@ -1189,6 +1211,8 @@
                 selectedPlotIndex = null;
                 updateNfaToggleButton();
             });
+
+            map.on('zoomend', refreshWireGlyphs);
 
             setupTwoFingerAutoSplit();
             restorePlots();
