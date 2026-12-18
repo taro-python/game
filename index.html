@@ -327,9 +327,28 @@
             border-radius: 6px;
             width: 100%;
             padding: 11px 12px;
-            margin: 8px 0 12px;
+            margin: 6px 0 10px;
             font-family: monospace;
             outline: none;
+        }
+        .mgrs-input-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin: 6px 0 10px;
+        }
+        .mgrs-prefix-input {
+            width: 86px;
+            margin: 0;
+            text-align: center;
+            text-transform: uppercase;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+        }
+        .mgrs-digits-input {
+            flex: 1;
+            margin: 0;
+            letter-spacing: 0.08em;
         }
         .symbol-grid {
             display: grid;
@@ -607,9 +626,16 @@
     </div>
 
     <div id="input-panel" class="ext-panel">
-        <div style="font-size:14px; margin-bottom:12px; border-bottom:1px solid rgba(0,255,102,0.5); padding-bottom:6px;">手動座標プロット</div>
+        <div style="font-size:14px; margin-bottom:10px; border-bottom:1px solid rgba(0,255,102,0.5); padding-bottom:6px;">手動座標プロット</div>
+        <label style="font-size:10px; color:#79b88c;">地点名</label>
         <input type="text" id="m-name" class="ext-input" placeholder="名称">
-        <input type="text" id="m-coord" class="ext-input" placeholder="MGRS座標">
+        <label style="font-size:10px; color:#79b88c;">MGRS枠 / 座標（8桁または10桁・8桁は末尾0補完）</label>
+        <div class="mgrs-input-row">
+            <input type="text" id="m-prefix" class="ext-input mgrs-prefix-input" value="54TYP" maxlength="5" placeholder="54TYP">
+            <input type="text" id="m-coord" class="ext-input mgrs-digits-input" inputmode="numeric" maxlength="12" placeholder="8桁(10m) または 10桁(1m)">
+        </div>
+        <label style="font-size:10px; color:#79b88c;">マーク選択 (10種)</label>
+        <div id="input-symbol-grid" class="symbol-grid"></div>
         <div style="display:flex; gap:10px;">
             <button class="t-btn" style="position:static; display:block; flex:1; width:auto;" onclick="execManualPlot()">決定</button>
             <button class="t-btn" style="position:static; display:block; flex:1; width:auto;" onclick="closePanel('input-panel')">中止</button>
@@ -642,6 +668,7 @@
         let p2pLine = null;
         let systemInitialized = false;
         let selectedPlotIndex = null;
+        let prefixManuallyEdited = false;
 
         // 端末/OSごとの方位オフセット微調整（必要なら 90 / -90 / 180 に変更）
         const HEADING_OFFSET_DEG = 0;
@@ -679,6 +706,7 @@
             { id: 'pin',      glyph: '⌖', name: '火点',      color: '#ff5252', isFirePoint: true, defaultName: '火点-' }
         ];
         let selectedSymbolId = MARK_SYMBOLS[0].id;
+        let selectedInputSymbolId = MARK_SYMBOLS[0].id;
 
         const faceFull = document.getElementById('face-full'), faceMini = document.getElementById('mini-face');
         let savedPlots = JSON.parse(localStorage.getItem('tactical_plots') || '[]').map(p => ({
@@ -744,11 +772,9 @@
             return "地点-" + (savedPlots.length + 1);
         }
 
-        function renderSymbolGrid() {
-            const grid = document.getElementById('symbol-grid');
-            if (!grid) return;
-            grid.innerHTML = MARK_SYMBOLS.map(sym => {
-                const active = sym.id === selectedSymbolId ? 'selected' : '';
+        function buildSymbolGridHtml(activeId, handlerName) {
+            return MARK_SYMBOLS.map(sym => {
+                const active = sym.id === activeId ? 'selected' : '';
                 let glyphHtml = `<span class="symbol-glyph" style="color:${sym.color};">${sym.glyph}</span>`;
                 if (sym.isMine) {
                     glyphHtml = `<span class="symbol-glyph">${getMineSymbolHtml(sym.color)}</span>`;
@@ -756,12 +782,22 @@
                     glyphHtml = `<span class="symbol-glyph">${getFireCrossOnlyHtml(sym.color)}</span>`;
                 }
                 return `
-                    <div class="symbol-item ${active}" onclick="selectMarkSymbol('${sym.id}')" title="${sym.name}">
+                    <div class="symbol-item ${active}" onclick="${handlerName}('${sym.id}')" title="${sym.name}">
                         ${glyphHtml}
                         <span class="symbol-name">${sym.name}</span>
                     </div>
                 `;
             }).join('');
+        }
+
+        function renderSymbolGrid() {
+            const grid = document.getElementById('symbol-grid');
+            if (grid) grid.innerHTML = buildSymbolGridHtml(selectedSymbolId, 'selectMarkSymbol');
+        }
+
+        function renderInputSymbolGrid() {
+            const grid = document.getElementById('input-symbol-grid');
+            if (grid) grid.innerHTML = buildSymbolGridHtml(selectedInputSymbolId, 'selectInputMarkSymbol');
         }
 
         window.selectMarkSymbol = (id) => {
@@ -778,6 +814,22 @@
                 nameInput.value = getDefaultNameForSymbol(nextSym);
             }
             renderSymbolGrid();
+        };
+
+        window.selectInputMarkSymbol = (id) => {
+            const nameInput = document.getElementById('m-name');
+            const currentVal = nameInput ? nameInput.value.trim() : '';
+            const wasAutoName = !currentVal
+                || /^地点-\d+$/.test(currentVal)
+                || currentVal === '斥候-1'
+                || currentVal === '火点-';
+
+            selectedInputSymbolId = id;
+            const nextSym = getSymbolObj(id);
+            if (nameInput && wasAutoName && nextSym.defaultName) {
+                nameInput.value = nextSym.defaultName;
+            }
+            renderInputSymbolGrid();
         };
 
         function getSymbolObj(id) {
@@ -838,6 +890,15 @@
         }
         drawTicks(faceFull, false); drawTicks(faceMini, true);
         renderSymbolGrid();
+        renderInputSymbolGrid();
+
+        const prefixInputEl = document.getElementById('m-prefix');
+        if (prefixInputEl) {
+            prefixInputEl.addEventListener('input', () => {
+                prefixManuallyEdited = true;
+                prefixInputEl.value = prefixInputEl.value.toUpperCase();
+            });
+        }
 
         function toggleMenu() {
             const menu = document.getElementById('side-menu');
@@ -879,7 +940,6 @@
         }
 
         function getSelfArrowAngle() {
-            // 地図を mapRotationDeg だけ回転させたとき、画面上の北は -mapRotationDeg になる
             const heading = (currentTrueHeading !== null && !isNaN(currentTrueHeading)) ? currentTrueHeading : 0;
             return (heading - mapRotationDeg + 360) % 360;
         }
@@ -993,9 +1053,9 @@
             status.textContent = `鉄条網: 地図タップで追加 (${wireDraft.points.length}点)`;
         }
 
-        function startWireDrawing(name) {
+        function startWireDrawing(name, initialLatLng = null) {
             cancelWireDrawing();
-            const c = map.getCenter();
+            const c = initialLatLng ? L.latLng(initialLatLng) : map.getCenter();
             wireDraft = {
                 name,
                 points: [[c.lat, c.lng]],
@@ -1208,17 +1268,71 @@
             saveAndPlot(c.lat, c.lng, m, name, selectedSymbolId);
         };
 
+        function parseMgrs8or10(prefixRaw, coordRaw) {
+            const cleanedCoord = String(coordRaw || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+            let prefix = String(prefixRaw || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+            let digits = cleanedCoord;
+
+            // 座標欄に枠ごと入力された場合にも対応
+            const fullMatch = cleanedCoord.match(/^(\d{1,2}[A-Z]{3})(\d{8}|\d{10})$/);
+            if (fullMatch) {
+                prefix = fullMatch[1];
+                digits = fullMatch[2];
+            }
+
+            if (!/^\d{1,2}[A-Z]{3}$/.test(prefix)) {
+                throw new Error('INVALID_PREFIX');
+            }
+            if (!/^\d{8}$|^\d{10}$/.test(digits)) {
+                throw new Error('INVALID_DIGITS');
+            }
+
+            let easting, northing;
+            if (digits.length === 8) {
+                // 8桁（10m単位）→ 前後それぞれ末尾に0を補完して1m単位へ
+                easting = digits.slice(0, 4) + '0';
+                northing = digits.slice(4, 8) + '0';
+            } else {
+                easting = digits.slice(0, 5);
+                northing = digits.slice(5, 10);
+            }
+
+            const fullMgrs = `${prefix}${easting}${northing}`;
+            const displayMgrs = `${prefix} ${digits}`;
+            return { fullMgrs, displayMgrs };
+        }
+
         window.execManualPlot = () => {
-            const name = document.getElementById('m-name').value || "地点";
-            const coord = document.getElementById('m-coord').value.replace(/\s+/g, '').toUpperCase();
+            const sym = getSymbolObj(selectedInputSymbolId);
+            const nameInput = document.getElementById('m-name');
+            const name = (nameInput && nameInput.value.trim()) ? nameInput.value.trim() : getDefaultNameForSymbol(sym);
+            const prefix = document.getElementById('m-prefix').value;
+            const coord = document.getElementById('m-coord').value;
+
+            let parsed;
             try {
-                const decoded = mgrs.toPoint(coord);
-                const symId = selectedSymbolId === 'wire' ? 'dot' : selectedSymbolId;
-                saveAndPlot(decoded[1], decoded[0], coord, name, symId);
+                parsed = parseMgrs8or10(prefix, coord);
+            } catch (e) {
+                alert("MGRS枠(例: 54TYP)と、8桁または10桁の数字を入力してください");
+                return;
+            }
+
+            try {
+                const decoded = mgrs.toPoint(parsed.fullMgrs);
+                const latLng = [decoded[1], decoded[0]];
                 closePanel('input-panel');
-                map.setView([decoded[1], decoded[0]], 17);
+                map.setView(latLng, 17);
                 updateCenterInfo();
-            } catch (e) { alert("座標エラー"); }
+
+                if (sym.isLine) {
+                    startWireDrawing(name, latLng);
+                    return;
+                }
+
+                saveAndPlot(latLng[0], latLng[1], parsed.displayMgrs, name, sym.id);
+            } catch (e) {
+                alert("座標変換エラー（MGRSを確認してください）");
+            }
         };
 
         window.jumpToPlot = (i) => {
@@ -1518,7 +1632,13 @@
                     const lat = pos.coords.latitude, lon = pos.coords.longitude;
                     selfPos = [lat, lon];
                     let m = "---";
-                    try { m = mgrs.forward([lon, lat]); } catch (e) {}
+                    try {
+                        m = mgrs.forward([lon, lat]);
+                        const autoPrefix = m.slice(0, 5).toUpperCase();
+                        if (!prefixManuallyEdited && prefixInputEl && /^[0-9]{1,2}[A-Z]{3}$/.test(autoPrefix)) {
+                            prefixInputEl.value = autoPrefix;
+                        }
+                    } catch (e) {}
                     document.getElementById('self-mgrs-c').innerText = m;
                     document.getElementById('self-mgrs-m').innerText = m;
                     updateSpeedDisplay(pos.coords.speed);
@@ -1630,7 +1750,18 @@
             renderSymbolGrid();
             document.getElementById('plot-select-panel').style.display = 'flex';
         };
-        document.getElementById('input-btn').onclick = () => document.getElementById('input-panel').style.display = 'flex';
+        document.getElementById('input-btn').onclick = () => {
+            const sym = getSymbolObj(selectedInputSymbolId);
+            const nameInput = document.getElementById('m-name');
+            if (nameInput && !nameInput.value.trim()) {
+                nameInput.value = getDefaultNameForSymbol(sym);
+            }
+            if (!prefixManuallyEdited && prefixInputEl && !prefixInputEl.value.trim()) {
+                prefixInputEl.value = '54TYP';
+            }
+            renderInputSymbolGrid();
+            document.getElementById('input-panel').style.display = 'flex';
+        };
         document.getElementById('list-btn').onclick = () => {
             renderGroupedPlotList();
             document.getElementById('plot-list-panel').style.display = 'flex';
