@@ -169,6 +169,40 @@
             transform-origin: center center;
         }
 
+        #wire-draw-bar {
+            position: fixed;
+            bottom: calc(18px + env(safe-area-inset-bottom));
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 4200;
+            display: none;
+            align-items: center;
+            gap: 8px;
+            background: rgba(8, 22, 12, 0.95);
+            border: 1px solid #ff5555;
+            border-radius: 8px;
+            padding: 8px 12px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.7);
+            white-space: nowrap;
+        }
+        #wire-draw-bar.active { display: flex; }
+        .wire-bar-btn {
+            font-family: monospace;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 5px 10px;
+            border-radius: 5px;
+            border: 1px solid #00ff66;
+            background: rgba(0, 45, 18, 0.9);
+            color: #9effc4;
+            cursor: pointer;
+        }
+        .wire-bar-btn.cancel {
+            border-color: #ff6666;
+            background: rgba(70, 10, 10, 0.9);
+            color: #ff9999;
+        }
+
         #start-screen {
             position: fixed;
             inset: 0;
@@ -351,6 +385,16 @@
             font-weight: bold;
             text-shadow: 0 0 4px #000, 0 0 8px #000;
         }
+        .wire-glyph-icon {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 15px;
+            font-weight: 900;
+            color: #ff4d4d;
+            text-shadow: 0 0 3px #000, 0 0 6px #000;
+            pointer-events: none;
+        }
         .leaflet-popup-content-wrapper { background: #050f08 !important; color: #5cff9d !important; border: 1px solid #00ff66; border-radius: 6px; }
         .popup-del-btn {
             margin-top: 7px;
@@ -434,13 +478,19 @@
         <div id="input-btn" class="t-btn">座標入力</div>
         <div id="list-btn" class="t-btn">ログ</div>
         <button id="rot-reset-btn" class="t-btn" type="button" onclick="resetMapRotation()" title="タップで北向き(0°)に戻す">北向</button>
+
+        <div id="wire-draw-bar">
+            <span id="wire-status" style="font-size:11px; color:#ff9999; font-weight:bold;">鉄条網: 地図タップで追加 (0点)</span>
+            <button class="wire-bar-btn" type="button" onclick="finishWireDrawing()">確定</button>
+            <button class="wire-bar-btn cancel" type="button" onclick="cancelWireDrawing()">取消</button>
+        </div>
     </div>
 
     <div id="plot-select-panel" class="ext-panel">
         <div style="font-size:14px; margin-bottom:10px; border-bottom:1px solid rgba(0,255,102,0.5); padding-bottom:6px;">中心点をマーク</div>
         <label style="font-size:10px; color:#79b88c;">地点名</label>
         <input type="text" id="plot-name-input" class="ext-input" placeholder="名称">
-        <label style="font-size:10px; color:#79b88c;">マーク選択 (10種)</label>
+        <label style="font-size:10px; color:#79b88c;">マーク選択 (12種)</label>
         <div id="symbol-grid" class="symbol-grid"></div>
         <div style="display:flex; gap:10px;">
             <button class="t-btn" style="position:static; display:block; flex:1; width:auto;" onclick="confirmCenterPlot()">プロット</button>
@@ -485,6 +535,9 @@
         let systemInitialized = false;
         let selectedPlotIndex = null;
 
+        // 有刺鉄線（✖︎ライン）描画状態
+        let wireDraft = null; // { name, points: [[lat,lng], ...], line: L.polyline, markers: [] }
+
         const DEFAULT_SELF_COLOR = '#00ff66';
 
         const NFA_RINGS = [
@@ -495,16 +548,18 @@
         const NFA_PRIORITY_RINGS = [...NFA_RINGS].sort((a, b) => a.radius - b.radius);
 
         const MARK_SYMBOLS = [
-            { id: 'dot',      glyph: '●', name: '拠点',      color: '#ff3b3b' },
-            { id: 'cross',    glyph: '✚', name: '医療/救護', color: '#ff5252' },
-            { id: 'target',   glyph: '◎', name: '目標',      color: '#ffaa00' },
-            { id: 'flag',     glyph: '⚑', name: 'CP/旗',     color: '#ffe866' },
-            { id: 'warn',     glyph: '▲', name: '警戒',      color: '#ff7b00' },
-            { id: 'star',     glyph: '★', name: '重要',      color: '#ffe866' },
-            { id: 'diamond',  glyph: '◆', name: '観測',      color: '#38f8ff' },
-            { id: 'x-mark',   glyph: '✕', name: '障害/閉鎖', color: '#ff3b3b' },
-            { id: 'check',    glyph: '✔', name: '確保済',    color: '#5cff9d' },
-            { id: 'pin',      glyph: '⌖', name: '照準点',    color: '#ff5252' }
+            { id: 'dot',      glyph: '●',  name: '拠点',      color: '#ff3b3b' },
+            { id: 'cross',    glyph: '✚',  name: '医療/救護', color: '#ff5252' },
+            { id: 'target',   glyph: '◎',  name: '目標',      color: '#ffaa00' },
+            { id: 'flag',     glyph: '⚑',  name: 'CP/旗',     color: '#ffe866' },
+            { id: 'warn',     glyph: '▲',  name: '警戒',      color: '#ff7b00' },
+            { id: 'star',     glyph: '★',  name: '重要',      color: '#ffe866' },
+            { id: 'diamond',  glyph: '◆',  name: '観測',      color: '#38f8ff' },
+            { id: 'wire',     glyph: '✖線', name: '鉄条網',    color: '#ff4d4d', isLine: true },
+            { id: 'mine',     glyph: '⛨',  name: '地雷',      color: '#ff9d2e', isMine: true },
+            { id: 'check',    glyph: '✔',  name: '確保済',    color: '#5cff9d' },
+            { id: 'pin',      glyph: '⌖',  name: '照準点',    color: '#ff5252' },
+            { id: 'x-mark',   glyph: '✕',  name: '障害/閉鎖', color: '#ff3b3b' }
         ];
         let selectedSymbolId = MARK_SYMBOLS[0].id;
 
@@ -516,6 +571,19 @@
         }));
         let markersOnMap = [];
         let nfaCirclesOnMap = [];
+
+        function getMineSymbolHtml(color) {
+            return `
+                <svg width="26" height="26" viewBox="0 0 26 26" style="filter: drop-shadow(0 0 3px #000);">
+                    <circle cx="13" cy="14" r="7" fill="rgba(20,10,0,0.85)" stroke="${color}" stroke-width="2.2" />
+                    <line x1="13" y1="2" x2="13" y2="7" stroke="${color}" stroke-width="2" />
+                    <line x1="13" y1="21" x2="13" y2="25" stroke="${color}" stroke-width="2" />
+                    <line x1="2" y1="14" x2="6" y2="14" stroke="${color}" stroke-width="2" />
+                    <line x1="20" y1="14" x2="24" y2="14" stroke="${color}" stroke-width="2" />
+                    <circle cx="13" cy="14" r="2.2" fill="${color}" />
+                </svg>
+            `;
+        }
 
         function getActiveNfaColorForSelf() {
             if (!map || !selfPos) return DEFAULT_SELF_COLOR;
@@ -543,9 +611,12 @@
             if (!grid) return;
             grid.innerHTML = MARK_SYMBOLS.map(sym => {
                 const active = sym.id === selectedSymbolId ? 'selected' : '';
+                const glyphHtml = sym.isMine
+                    ? `<span class="symbol-glyph">${getMineSymbolHtml(sym.color)}</span>`
+                    : `<span class="symbol-glyph" style="color:${sym.color};">${sym.glyph}</span>`;
                 return `
                     <div class="symbol-item ${active}" onclick="selectMarkSymbol('${sym.id}')" title="${sym.name}">
-                        <span class="symbol-glyph" style="color:${sym.color};">${sym.glyph}</span>
+                        ${glyphHtml}
                         <span class="symbol-name">${sym.name}</span>
                     </div>
                 `;
@@ -747,19 +818,133 @@
             updateSelfMarkerNfaColor();
         };
 
+        function clearWireDraftLayers() {
+            if (!wireDraft || !map) return;
+            if (wireDraft.line) map.removeLayer(wireDraft.line);
+            (wireDraft.markers || []).forEach(m => map.removeLayer(m));
+        }
+
+        function updateWireDraftBar() {
+            const bar = document.getElementById('wire-draw-bar');
+            const status = document.getElementById('wire-status');
+            if (!bar || !status) return;
+            if (!wireDraft) {
+                bar.classList.remove('active');
+                return;
+            }
+            bar.classList.add('active');
+            status.textContent = `鉄条網: 地図タップで追加 (${wireDraft.points.length}点)`;
+        }
+
+        function startWireDrawing(name) {
+            cancelWireDrawing();
+            const c = map.getCenter();
+            wireDraft = {
+                name,
+                points: [[c.lat, c.lng]],
+                line: L.polyline([[c.lat, c.lng]], { color: '#ff4d4d', weight: 2.5, dashArray: '4,6' }).addTo(map),
+                markers: []
+            };
+            const dot = L.circleMarker([c.lat, c.lng], { radius: 4, color: '#ff4d4d', fillColor: '#ff4d4d', fillOpacity: 1 }).addTo(map);
+            wireDraft.markers.push(dot);
+            updateWireDraftBar();
+        }
+
+        function addWirePoint(latlng) {
+            if (!wireDraft || !map) return;
+            const pt = [latlng.lat, latlng.lng];
+            wireDraft.points.push(pt);
+            wireDraft.line.setLatLngs(wireDraft.points);
+            const dot = L.circleMarker(pt, { radius: 4, color: '#ff4d4d', fillColor: '#ff4d4d', fillOpacity: 1 }).addTo(map);
+            wireDraft.markers.push(dot);
+            updateWireDraftBar();
+        }
+
+        window.finishWireDrawing = () => {
+            if (!wireDraft) return;
+            if (wireDraft.points.length < 2) {
+                alert("鉄条網は2点以上タップして指定してください");
+                return;
+            }
+            const first = wireDraft.points[0];
+            let m = "---";
+            try { m = mgrs.forward([first[1], first[0]]); } catch (e) {}
+            const dStr = selfPos ? `${Math.round(L.latLng(selfPos).distanceTo(first))}m` : "---";
+            savedPlots.push({
+                type: 'line',
+                symbol: 'wire',
+                name: wireDraft.name,
+                points: wireDraft.points,
+                lat: first[0],
+                lng: first[1],
+                mgrs: m,
+                dist: dStr,
+                nfaVisible: false
+            });
+            savePlotsToStorage();
+            clearWireDraftLayers();
+            wireDraft = null;
+            updateWireDraftBar();
+            restorePlots();
+        };
+
+        window.cancelWireDrawing = () => {
+            clearWireDraftLayers();
+            wireDraft = null;
+            updateWireDraftBar();
+        };
+
+        function addWireGlyphsToMap(points, popupHtml) {
+            for (let i = 0; i < points.length - 1; i++) {
+                const a = L.latLng(points[i]);
+                const b = L.latLng(points[i + 1]);
+                const dist = a.distanceTo(b);
+                const steps = Math.max(1, Math.min(24, Math.floor(dist / 22)));
+                for (let s = 0; s <= steps; s++) {
+                    const t = s / steps;
+                    const lat = a.lat + (b.lat - a.lat) * t;
+                    const lng = a.lng + (b.lng - a.lng) * t;
+                    const xIcon = L.divIcon({
+                        className: 'wire-glyph-icon',
+                        html: '✕',
+                        iconSize: [16, 16],
+                        iconAnchor: [8, 8]
+                    });
+                    const m = L.marker([lat, lng], { icon: xIcon, interactive: s === Math.floor(steps / 2) }).addTo(map);
+                    if (popupHtml && s === Math.floor(steps / 2)) {
+                        m.bindPopup(popupHtml);
+                    }
+                    markersOnMap.push(m);
+                }
+            }
+        }
+
         function addMarkerToMap(p, index) {
             const sym = getSymbolObj(p.symbol);
+            const popupHtml =
+                `<b>${sym.isMine ? '⛨' : sym.glyph} ${p.name}</b><br>MGRS: ${p.mgrs}<br>距離: ${p.dist}` +
+                `<div><button class="popup-del-btn" type="button" onclick="deletePlotFromPopup(${index})">削除</button></div>`;
+
+            if (p.type === 'line' && Array.isArray(p.points) && p.points.length >= 2) {
+                const poly = L.polyline(p.points, { color: '#ff4d4d', weight: 2 }).addTo(map);
+                poly.bindPopup(popupHtml);
+                markersOnMap.push(poly);
+                addWireGlyphsToMap(p.points, popupHtml);
+                return;
+            }
+
+            const iconHtml = sym.isMine
+                ? getMineSymbolHtml(sym.color)
+                : `<div style="color:${sym.color};">${sym.glyph}</div>`;
+
             const icon = L.divIcon({
                 className: 'custom-marker-html',
-                html: `<div style="color:${sym.color};">${sym.glyph}</div>`,
+                html: iconHtml,
                 iconSize: [30, 30],
                 iconAnchor: [15, 15]
             });
             const marker = L.marker([p.lat, p.lng], { icon: icon }).addTo(map);
-            marker.bindPopup(
-                `<b>${sym.glyph} ${p.name}</b><br>MGRS: ${p.mgrs}<br>距離: ${p.dist}` +
-                `<div><button class="popup-del-btn" type="button" onclick="deletePlotFromPopup(${index})">削除</button></div>`
-            );
+            marker.bindPopup(popupHtml);
             marker.on('click', () => {
                 selectedPlotIndex = index;
                 updateNfaToggleButton();
@@ -801,7 +986,7 @@
         function saveAndPlot(lat, lng, mgrsCoord, name, symbolId = selectedSymbolId) {
             let dStr = selfPos ? `${Math.round(L.latLng(selfPos).distanceTo([lat, lng]))}m` : "---";
             const isPin = symbolId === 'pin';
-            const newPlot = { lat, lng, mgrs: mgrsCoord, name, dist: dStr, symbol: symbolId, nfaVisible: isPin };
+            const newPlot = { type: 'point', lat, lng, mgrs: mgrsCoord, name, dist: dStr, symbol: symbolId, nfaVisible: isPin };
             savedPlots.push(newPlot);
             savePlotsToStorage();
             restorePlots();
@@ -816,11 +1001,18 @@
             if (!map) return;
             const nameInput = document.getElementById('plot-name-input');
             const name = (nameInput && nameInput.value.trim()) ? nameInput.value.trim() : ("地点-" + (savedPlots.length + 1));
+            const sym = getSymbolObj(selectedSymbolId);
+            closePanel('plot-select-panel');
+
+            if (sym.isLine) {
+                startWireDrawing(name);
+                return;
+            }
+
             const c = map.getCenter();
             let m = "---";
             try { m = mgrs.forward([c.lng, c.lat]); } catch (e) {}
             saveAndPlot(c.lat, c.lng, m, name, selectedSymbolId);
-            closePanel('plot-select-panel');
         };
 
         window.execManualPlot = () => {
@@ -828,7 +1020,8 @@
             const coord = document.getElementById('m-coord').value.replace(/\s+/g, '').toUpperCase();
             try {
                 const decoded = mgrs.toPoint(coord);
-                saveAndPlot(decoded[1], decoded[0], coord, name, selectedSymbolId);
+                const symId = selectedSymbolId === 'wire' ? 'dot' : selectedSymbolId;
+                saveAndPlot(decoded[1], decoded[0], coord, name, symId);
                 closePanel('input-panel');
                 map.setView([decoded[1], decoded[0]], 17);
                 updateCenterInfo();
@@ -988,7 +1181,11 @@
                 })
             }).addTo(map);
 
-            map.on('click', () => {
+            map.on('click', (e) => {
+                if (wireDraft) {
+                    addWirePoint(e.latlng);
+                    return;
+                }
                 selectedPlotIndex = null;
                 updateNfaToggleButton();
             });
@@ -1046,11 +1243,12 @@
         document.getElementById('list-btn').onclick = () => {
             document.getElementById('plot-list-content').innerHTML = savedPlots.map((p, i) => {
                 const sym = getSymbolObj(p.symbol);
+                const glyphText = sym.isMine ? '⛨' : sym.glyph;
                 const nfaBadge = (p.symbol === 'pin')
                     ? ` <small style="color:#ff8a8a;">[NFA:${p.nfaVisible !== false ? 'ON' : 'OFF'}]</small>`
                     : '';
                 return `<div style="border-bottom:1px solid #163320; padding:10px 0; display:flex; justify-content:space-between; align-items:center;">
-                    <div class="log-jump" onclick="jumpToPlot(${i})"><b><span style="color:${sym.color};">${sym.glyph}</span> ${p.name}</b>${nfaBadge}<br><small>${p.mgrs}</small></div>
+                    <div class="log-jump" onclick="jumpToPlot(${i})"><b><span style="color:${sym.color};">${glyphText}</span> ${p.name}</b>${nfaBadge}<br><small>${p.mgrs}</small></div>
                     <button onclick="deletePlot(${i})" style="color:#ff5555; background:rgba(60,0,0,0.4); border:1px solid #ff5555; border-radius:4px; padding:4px 8px;">消去</button>
                 </div>`;
             }).join('');
